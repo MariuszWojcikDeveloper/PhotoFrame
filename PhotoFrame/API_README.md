@@ -11,12 +11,14 @@ The PhotoFrame application now includes a built-in HTTP API server that allows y
 
 ## Getting Started
 
-1. **Start the PhotoFrame application** - The API server automatically starts on port 5000
+1. **Start the PhotoFrame application** - The API server automatically starts (default port: 5000)
 
 2. **Access the Web UI**:
    - On the same computer: `http://localhost:5000`
    - From other devices on your network: `http://[raspberry-pi-ip]:5000`
    - Example: `http://192.168.1.100:5000`
+
+> **Note:** The port can be customized via the `ApiServerPort` configuration setting in `photoframe-config.json`
 
 ## Web Interface
 
@@ -102,7 +104,39 @@ Get detailed cache statistics.
 
 ## Configuration
 
-The API server runs on port 5000 by default. This can be changed by modifying the `StartAsync()` call in `App.axaml.cs`.
+The API server port can be configured in `photoframe-config.json`:
+
+```json
+{
+  "PhotoFrame": {
+    ...
+    "ApiServerPort": 5000
+  }
+}
+```
+
+The default port is 5000. You can change it to any valid port number (1-65535).
+
+### Using with Reverse Proxy
+
+If you have a custom domain (e.g., `photoframe.raspberrypi`) already configured for your Raspberry Pi, you can set up a reverse proxy to access PhotoFrame:
+
+**Nginx example:**
+```nginx
+server {
+    listen 80;
+    server_name photoframe.raspberrypi;
+    
+    location / {
+        proxy_pass http://localhost:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
+```
 
 ## Accessing from Mobile Devices
 
@@ -159,9 +193,10 @@ If you need remote access from outside your home network, consider using:
 
 **Cannot connect to the API:**
 - Verify the PhotoFrame application is running
-- Check the console/logs for "ApiServer: Started on port 5000"
-- Ensure firewall allows connections on port 5000
-- Verify you're using the correct IP address
+- Check the console/logs for "ApiServer: Started on port XXXX" to confirm the port
+- Ensure firewall allows connections on the configured port (default: 5000)
+- Verify you're using the correct IP address and port
+- Check `ApiServerPort` in your configuration file
 
 **Web UI shows "Failed to connect":**
 - The PhotoFrame application may not be running

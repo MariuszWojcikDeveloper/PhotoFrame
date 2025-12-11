@@ -66,6 +66,8 @@ Edit `photoframe-config.json` with your settings:
     "CacheSizeGB": 10,
     "NetworkRefreshPercentage": 10,
     "SlideshowInterval": 60,
+    "ApiServerPort": 5000,
+    "EnableStartupFolderScan": false,
     "EnableLogging": true,
     "LogFilePath": "photoframe.log"
   }
@@ -83,8 +85,36 @@ Edit `photoframe-config.json` with your settings:
 | `CacheSizeGB` | Maximum cache size in GB (default: 10) | `10` |
 | `NetworkRefreshPercentage` | % of time to refresh from network vs cache | `10` (10% network, 90% cache) |
 | `SlideshowInterval` | Seconds between images (default: 60) | `60` |
+| `ApiServerPort` | Port for API server (default: 5000) | `5000` |
+| `EnableStartupFolderScan` | Scan network folders on startup (default: false) | `true` or `false` |
 | `EnableLogging` | Enable file logging | `true` or `false` |
 | `LogFilePath` | Log file path | `photoframe.log` |
+
+### Startup Folder Scan (Optional)
+
+By default, the application discovers media files dynamically as the slideshow runs. However, you can enable startup folder scanning to pre-populate the database with all available media files from your network locations.
+
+**Enable startup scanning:**
+```json
+{
+  "PhotoFrame": {
+    ...
+    "EnableStartupFolderScan": true
+  }
+}
+```
+
+**When to enable:**
+- ✅ **First-time setup** - Quickly populate the database with all available media
+- ✅ **Large media collections** - You want to ensure the app knows about all files upfront
+- ✅ **Predictable startup** - You don't mind a longer startup time in exchange for scanning all files
+
+**When to disable (default):**
+- ✅ **Normal operation** - The app will discover files naturally over time
+- ✅ **Faster startup** - The app starts immediately without waiting for folder scans
+- ✅ **Large network folders** - Scanning thousands of files can take several minutes
+
+> **Note:** If disabled, the application will still discover and cache media files dynamically based on the `NetworkRefreshPercentage` setting.
 
 ### Tapo Smart Plug Configuration (Optional)
 

@@ -32,6 +32,8 @@ public class PhotoFrameConfig
     [Range(1, 65535, ErrorMessage = "ApiServerPort must be between 1 and 65535")]
     public int ApiServerPort { get; set; } = 5000;
     
+    public bool EnableStartupFolderScan { get; set; } = false;
+    
     public bool EnableLogging { get; set; } = true;
     
     [Required(ErrorMessage = "LogFilePath is required")]

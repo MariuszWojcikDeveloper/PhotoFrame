@@ -56,16 +56,16 @@ public class MediaFileManager
             // Sync local storage with database
             _cacheManager.CleanupLocalStorage();
             
-            // Scan and dump photo list from NetworkLocationPhoto if configured
-            if (!string.IsNullOrWhiteSpace(_config.NetworkLocationPhoto))
+            // Scan and dump photo list from NetworkLocationPhoto if configured and enabled
+            if (_config.EnableStartupFolderScan && !string.IsNullOrWhiteSpace(_config.NetworkLocationPhoto))
             {
-                //ScanAndDumpPhotoList(_config.NetworkLocationPhoto);
+                ScanAndDumpPhotoList(_config.NetworkLocationPhoto);
             }
             
-            // Scan and dump video list from NetworkLocationVideos if configured
-            if (!string.IsNullOrWhiteSpace(_config.NetworkLocationVideos))
+            // Scan and dump video list from NetworkLocationVideos if configured and enabled
+            if (_config.EnableStartupFolderScan && !string.IsNullOrWhiteSpace(_config.NetworkLocationVideos))
             {
-                //ScanAndDumpVideoList(_config.NetworkLocationVideos);
+                ScanAndDumpVideoList(_config.NetworkLocationVideos);
             }
         }
         catch (Exception ex)

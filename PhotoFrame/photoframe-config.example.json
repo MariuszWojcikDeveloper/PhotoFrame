@@ -7,11 +7,12 @@
     "CacheSizeGB": 1,
     "NetworkRefreshPercentage": 10,
     "SlideshowInterval": 20,
+    "ApiServerPort": 5001,
+    "EnableStartupFolderScan": false,
     "EnableLogging": true,
     "LogFilePath": "photoframe.log",
     "TapoEmail": "your-email@example.com",
     "TapoPassword": "your-tapo-password",
-    "TapoDeviceIp": "192.168.1.xxx",
-	  "ApiServerPort": 5001,
+    "TapoDeviceIp": "192.168.1.xxx"
   }
 }
