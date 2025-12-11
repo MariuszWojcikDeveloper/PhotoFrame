@@ -11,9 +11,7 @@ namespace PhotoFrame;
 
 public class ApiServer
 {
-    private readonly ISlideshowCoordinator _coordinator;
-    private readonly MediaFileManager _mediaManager;
-    private readonly CacheManager _cacheManager;
+    private readonly ISlideshowCoordinator _coordinator;    
     private readonly IOptions<PhotoFrameConfig> _config;
     private HttpListener? _listener;
     private readonly string _wwwRootPath;
@@ -25,9 +23,7 @@ public class ApiServer
         CacheManager cacheManager,
         IOptions<PhotoFrameConfig> config)
     {
-        _coordinator = coordinator;
-        _mediaManager = mediaManager;
-        _cacheManager = cacheManager;
+        _coordinator = coordinator;        
         _config = config;
         _wwwRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
     }
