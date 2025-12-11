@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhotoFrame API Test</title>
+    <style>
+        body {
+            font-family: monospace;
+            max-width: 1200px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+        }
+        h1 {
+            color: #569cd6;
+        }
+        .endpoint {
+            background: #252526;
+            border: 1px solid #3e3e42;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .endpoint h3 {
+            color: #4ec9b0;
+            margin-top: 0;
+        }
+        button {
+            background: #0e639c;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: monospace;
+        }
+        button:hover {
+            background: #1177bb;
+        }
+        pre {
+            background: #1e1e1e;
+            border: 1px solid #3e3e42;
+            padding: 15px;
+            overflow-x: auto;
+            border-radius: 3px;
+        }
+        .response {
+            margin-top: 10px;
+        }
+        .success {
+            color: #4ec9b0;
+        }
+        .error {
+            color: #f48771;
+        }
+    </style>
+</head>
+<body>
+    <h1>?? PhotoFrame API Test Page</h1>
+    <p>Use this page to test the PhotoFrame API endpoints.</p>
+
+    <div class="endpoint">
+        <h3>GET /api/status</h3>
+        <p>Get current slideshow status and media information</p>
+        <button onclick="testStatus()">Test Endpoint</button>
+        <div id="status-response" class="response"></div>
+    </div>
+
+    <div class="endpoint">
+        <h3>GET /api/cache/stats</h3>
+        <p>Get cache statistics</p>
+        <button onclick="testCacheStats()">Test Endpoint</button>
+        <div id="cache-response" class="response"></div>
+    </div>
+
+    <div class="endpoint">
+        <h3>POST /api/next</h3>
+        <p>Skip to the next media</p>
+        <button onclick="testNext()">Test Endpoint</button>
+        <div id="next-response" class="response"></div>
+    </div>
+
+    <div class="endpoint">
+        <h3>POST /api/toggle</h3>
+        <p>Toggle slideshow play/pause</p>
+        <button onclick="testToggle()">Test Endpoint</button>
+        <div id="toggle-response" class="response"></div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin + '/api';
+
+        async function testEndpoint(url, method = 'GET', responseElementId) {
+            const responseDiv = document.getElementById(responseElementId);
+            responseDiv.innerHTML = '<p>? Loading...</p>';
+
+            try {
+                const startTime = performance.now();
+                const response = await fetch(url, { method });
+                const endTime = performance.now();
+                const data = await response.json();
+                
+                const duration = (endTime - startTime).toFixed(2);
+                
+                responseDiv.innerHTML = `
+                    <p class="success">? Success (${response.status}) - ${duration}ms</p>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                responseDiv.innerHTML = `
+                    <p class="error">? Error: ${error.message}</p>
+                `;
+            }
+        }
+
+        function testStatus() {
+            testEndpoint(`${API_BASE}/status`, 'GET', 'status-response');
+        }
+
+        function testCacheStats() {
+            testEndpoint(`${API_BASE}/cache/stats`, 'GET', 'cache-response');
+        }
+
+        function testNext() {
+            testEndpoint(`${API_BASE}/next`, 'POST', 'next-response');
+        }
+
+        function testToggle() {
+            testEndpoint(`${API_BASE}/toggle`, 'POST', 'toggle-response');
+        }
+
+        // Auto-test status endpoint on load
+        window.addEventListener('load', () => {
+            console.log('API Base URL:', API_BASE);
+            setTimeout(testStatus, 500);
+        });
+    </script>
+</body>
+</html>

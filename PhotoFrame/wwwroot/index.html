@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhotoFrame Control</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 30px;
+            margin-bottom: 20px;
+        }
+
+        .status-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .status-playing {
+            background: #10b981;
+            color: white;
+        }
+
+        .status-paused {
+            background: #f59e0b;
+            color: white;
+        }
+
+        .media-info {
+            margin: 20px 0;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+        }
+
+        .info-label {
+            font-weight: 600;
+            color: #666;
+        }
+
+        .info-value {
+            color: #333;
+            text-align: right;
+            max-width: 60%;
+            word-break: break-word;
+        }
+
+        .media-type {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .type-photo {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .type-video {
+            background: #fce7f3;
+            color: #9f1239;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 1em;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .btn-next {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-toggle {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-toggle.paused {
+            background: #f59e0b;
+        }
+
+        .cache-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-box {
+            background: #f9fafb;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: white;
+            font-size: 1.2em;
+        }
+
+        .error {
+            background: #fee2e2;
+            color: #991b1b;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .network-warning {
+            background: #fef3c7;
+            color: #92400e;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .refresh-time {
+            font-size: 0.85em;
+            color: #666;
+            text-align: center;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>PhotoFrame Control</h1>
+            <p>Remote control for your digital photo frame</p>
+        </header>
+
+        <div id="error-container"></div>
+        
+        <div id="loading" class="loading">
+            Loading...
+        </div>
+
+        <div id="content" style="display: none;">
+            <div class="card">
+                <div class="status-header">
+                    <h2>Slideshow Status</h2>
+                    <span id="slideshow-status" class="status-badge"></span>
+                </div>
+
+                <div id="current-media" class="media-info">
+                    <!-- Current media details will be inserted here -->
+                </div>
+
+                <div class="controls">
+                    <button id="btn-toggle" class="btn-toggle">Pause</button>
+                    <button id="btn-next" class="btn-next">Next</button>
+                </div>
+
+                <div class="refresh-time">
+                    Last updated: <span id="last-update">--:--:--</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 style="margin-bottom: 15px;">Cache Statistics</h2>
+                <div id="cache-stats" class="cache-stats">
+                    <!-- Cache stats will be inserted here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin + '/api';
+        let status = null;
+
+        // Fetch status on load and refresh every 5 seconds
+        async function fetchStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/status`);
+                if (!response.ok) throw new Error('Failed to fetch status');
+                
+                status = await response.json();
+                updateUI();
+                hideError();
+            } catch (error) {
+                console.error('Error fetching status:', error);
+                showError('Failed to connect to PhotoFrame. Make sure the application is running.');
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('content').style.display = 'block';
+
+            // Update slideshow status
+            const statusBadge = document.getElementById('slideshow-status');
+            if (status.isSlideshowEnabled) {
+                statusBadge.textContent = 'Playing';
+                statusBadge.className = 'status-badge status-playing';
+            } else {
+                statusBadge.textContent = 'Paused';
+                statusBadge.className = 'status-badge status-paused';
+            }
+
+            // Update toggle button
+            const btnToggle = document.getElementById('btn-toggle');
+            if (status.isSlideshowEnabled) {
+                btnToggle.textContent = 'Pause';
+                btnToggle.className = 'btn-toggle';
+            } else {
+                btnToggle.textContent = 'Play';
+                btnToggle.className = 'btn-toggle paused';
+            }
+
+            // Update current media info
+            const mediaContainer = document.getElementById('current-media');
+            if (status.currentMedia) {
+                const media = status.currentMedia;
+                const mediaType = media.isVideo ? 
+                    '<span class="media-type type-video">Video</span>' : 
+                    '<span class="media-type type-photo">Photo</span>';
+                
+                let networkWarning = '';
+                if (status.isNetworkUnavailable && status.networkUnavailableUntil) {
+                    const timeRemaining = new Date(status.networkUnavailableUntil) - new Date();
+                    const minutesRemaining = Math.round(timeRemaining / 60000);
+                    networkWarning = `
+                        <div class="network-warning">
+                            Network unavailable - Cache-only mode for ${minutesRemaining} more minutes
+                        </div>
+                    `;
+                }
+
+                mediaContainer.innerHTML = `
+                    <div class="info-row">
+                        <span class="info-label">Type</span>
+                        <span class="info-value">${mediaType}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">File Name</span>
+                        <span class="info-value">${media.fileName}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Location</span>
+                        <span class="info-value">${media.networkPath}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">File Size</span>
+                        <span class="info-value">${formatFileSize(media.fileSizeKB)}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Times Shown</span>
+                        <span class="info-value">${media.timesShown}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Slideshow Interval</span>
+                        <span class="info-value">${status.slideshowInterval}s</span>
+                    </div>
+                    ${networkWarning}
+                `;
+            } else {
+                mediaContainer.innerHTML = '<p style="text-align: center; color: #666;">No media currently displayed</p>';
+            }
+
+            // Update cache stats
+            const cacheContainer = document.getElementById('cache-stats');
+            cacheContainer.innerHTML = `
+                <div class="stat-box">
+                    <div class="stat-value">${status.cacheFileCount}</div>
+                    <div class="stat-label">Cached Files</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value">${status.cacheSizeGB.toFixed(2)} GB</div>
+                    <div class="stat-label">Cache Size</div>
+                </div>
+            `;
+
+            // Update last update time
+            document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+        }
+
+        function formatFileSize(kb) {
+            if (kb < 1024) return `${kb} KB`;
+            return `${(kb / 1024).toFixed(2)} MB`;
+        }
+
+        async function handleNext() {
+            try {
+                const response = await fetch(`${API_BASE}/next`, { method: 'POST' });
+                if (!response.ok) throw new Error('Failed to advance to next media');
+                
+                // Wait a moment then refresh status
+                setTimeout(fetchStatus, 500);
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to advance to next media');
+            }
+        }
+
+        async function handleToggle() {
+            try {
+                const response = await fetch(`${API_BASE}/toggle`, { method: 'POST' });
+                if (!response.ok) throw new Error('Failed to toggle slideshow');
+                
+                const result = await response.json();
+                console.log(result.message);
+                
+                // Immediately refresh status
+                fetchStatus();
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to toggle slideshow');
+            }
+        }
+
+        function showError(message) {
+            const errorContainer = document.getElementById('error-container');
+            errorContainer.innerHTML = `<div class="card error">${message}</div>`;
+        }
+
+        function hideError() {
+            document.getElementById('error-container').innerHTML = '';
+        }
+
+        // Event listeners
+        document.getElementById('btn-next').addEventListener('click', handleNext);
+        document.getElementById('btn-toggle').addEventListener('click', handleToggle);
+
+        // Initialize
+        fetchStatus();
+        setInterval(fetchStatus, 5000); // Refresh every 5 seconds
+    </script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Options;
+using PhotoFrame.Services;
+
+namespace PhotoFrame;
+
+public class ApiServer
+{
+    private readonly ISlideshowCoordinator _coordinator;
+    private readonly MediaFileManager _mediaManager;
+    private readonly CacheManager _cacheManager;
+    private readonly IOptions<PhotoFrameConfig> _config;
+    private HttpListener? _listener;
+    private readonly string _wwwRootPath;
+    private bool _isRunning;
+
+    public ApiServer(
+        ISlideshowCoordinator coordinator, 
+        MediaFileManager mediaManager,
+        CacheManager cacheManager,
+        IOptions<PhotoFrameConfig> config)
+    {
+        _coordinator = coordinator;
+        _mediaManager = mediaManager;
+        _cacheManager = cacheManager;
+        _config = config;
+        _wwwRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
+    }
+
+    public async Task StartAsync(int port = 5000)
+    {
+        try
+        {
+            _listener = new HttpListener();
+            _listener.Prefixes.Add($"http://*:{port}/");
+            _listener.Start();
+            _isRunning = true;
+            
+            Logger.WriteLine($"ApiServer: Started on port {port}");
+            Logger.WriteLine($"ApiServer: Web UI available at http://localhost:{port}");
+
+            while (_isRunning && _listener.IsListening)
+            {
+                try
+                {
+                    var context = await _listener.GetContextAsync();
+                    _ = HandleRequestAsync(context);
+                }
+                catch (HttpListenerException)
+                {
+                    // Listener stopped
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError($"ApiServer: Error: {ex.Message}", ex);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to start: {ex.Message}", ex);
+        }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext context)
+    {
+        var request = context.Request;
+        var response = context.Response;
+
+        try
+        {
+            var path = request.Url?.AbsolutePath ?? "/";
+            Logger.WriteLine($"ApiServer: Request received: {request.HttpMethod} {path}");
+
+            // API endpoints
+            if (path.StartsWith("/api/"))
+            {
+                await HandleApiRequestAsync(context);
+                return;
+            }
+
+            // Serve static files
+            await ServeStaticFileAsync(context, path);
+        }
+        catch (Exception ex)
+        {
+            response.StatusCode = 500;
+            Logger.LogError($"ApiServer: Request failed: {ex.Message}", ex);
+            response.Close();
+        }
+    }
+
+    private async Task HandleApiRequestAsync(HttpListenerContext context)
+    {
+        var request = context.Request;
+        var response = context.Response;
+        response.ContentType = "application/json";
+        response.AddHeader("Access-Control-Allow-Origin", "*");
+        response.AddHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+        response.AddHeader("Access-Control-Allow-Headers", "Content-Type");
+
+        // Handle CORS preflight
+        if (request.HttpMethod == "OPTIONS")
+        {
+            response.StatusCode = 200;
+            response.Close();
+            return;
+        }
+
+        try
+        {
+            object? result = request.Url?.AbsolutePath switch
+            {
+                "/api/status" => GetStatus(),
+                "/api/next" => await HandleNextAsync(),
+                "/api/toggle" => HandleToggle(),
+                "/api/cache/stats" => GetCacheStats(),
+                _ => new { error = "Unknown endpoint" }
+            };
+
+            response.StatusCode = 200;
+            var json = JsonSerializer.Serialize(result, new JsonSerializerOptions 
+            { 
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                WriteIndented = true
+            });
+            await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(json));
+        }
+        catch (Exception ex)
+        {
+            response.StatusCode = 500;
+            var errorJson = JsonSerializer.Serialize(new { error = ex.Message });
+            await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(errorJson));
+            Logger.LogError($"ApiServer: API request failed: {ex.Message}", ex);
+        }
+        finally
+        {
+            response.Close();
+        }
+    }
+
+    private async Task ServeStaticFileAsync(HttpListenerContext context, string urlPath)
+    {
+        var response = context.Response;
+
+        // Default to index.html for SPA routing
+        if (urlPath == "/" || !Path.HasExtension(urlPath))
+        {
+            urlPath = "/index.html";
+        }
+
+        var filePath = Path.Combine(_wwwRootPath, urlPath.TrimStart('/'));
+
+        if (!File.Exists(filePath))
+        {
+            // Fallback to index.html for SPA client-side routing
+            filePath = Path.Combine(_wwwRootPath, "index.html");
+        }
+
+        if (!File.Exists(filePath))
+        {
+            response.StatusCode = 404;
+            response.ContentType = "text/html";
+            var message = Encoding.UTF8.GetBytes(@"
+                <html>
+                <head><title>PhotoFrame API</title></head>
+                <body>
+                    <h1>PhotoFrame API Server</h1>
+                    <p>Web UI not found. Build the React app and copy to wwwroot folder.</p>
+                    <h2>Available Endpoints:</h2>
+                    <ul>
+                        <li><a href='/api/status'>/api/status</a> - Get current slideshow status</li>
+                        <li><a href='/api/cache/stats'>/api/cache/stats</a> - Get cache statistics</li>
+                        <li>/api/next (POST) - Show next media</li>
+                        <li>/api/toggle (POST) - Toggle slideshow pause/play</li>
+                    </ul>
+                </body>
+                </html>
+            ");
+            await response.OutputStream.WriteAsync(message);
+            response.Close();
+            return;
+        }
+
+        // Set content type
+        response.ContentType = GetContentType(filePath);
+        
+        // Serve file
+        var fileBytes = await File.ReadAllBytesAsync(filePath);
+        response.ContentLength64 = fileBytes.Length;
+        await response.OutputStream.WriteAsync(fileBytes);
+        response.Close();
+    }
+
+    private string GetContentType(string filePath)
+    {
+        return Path.GetExtension(filePath).ToLowerInvariant() switch
+        {
+            ".html" => "text/html",
+            ".js" => "application/javascript",
+            ".css" => "text/css",
+            ".json" => "application/json",
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".svg" => "image/svg+xml",
+            ".ico" => "image/x-icon",
+            ".woff" => "font/woff",
+            ".woff2" => "font/woff2",
+            ".ttf" => "font/ttf",
+            _ => "application/octet-stream"
+        };
+    }
+
+    private object GetStatus()
+    {
+        var mediaInfo = _coordinator.GetCurrentMediaInfo();
+        return new
+        {
+            IsSlideshowEnabled = _coordinator.IsSlideshowEnabled,
+            SlideshowInterval = _coordinator.SlideshowInterval,
+            CurrentMedia = mediaInfo?.CurrentMedia != null ? new
+            {
+                FileName = mediaInfo.CurrentMedia.FileName,
+                FileSizeKB = mediaInfo.CurrentMedia.FileSizeKB,
+                IsVideo = mediaInfo.CurrentMedia.IsVideo,
+                TimesShown = mediaInfo.CurrentMedia.TimesShown,
+                NetworkPath = mediaInfo.CurrentMedia.NetworkPath,
+                FileExtension = mediaInfo.CurrentMedia.FileExtension
+            } : null,
+            CacheFileCount = mediaInfo?.CacheFileCount ?? 0,
+            CacheSizeGB = mediaInfo?.CacheSizeGB ?? 0,
+            IsNetworkUnavailable = mediaInfo?.IsNetworkUnavailable ?? false,
+            NetworkUnavailableUntil = mediaInfo?.NetworkUnavailableUntil
+        };
+    }
+
+    private async Task<object> HandleNextAsync()
+    {
+        await _coordinator.ShowNextMediaAsync();
+        return new { success = true, message = "Showing next media" };
+    }
+
+    private object HandleToggle()
+    {
+        _coordinator.ToggleSlideshow();
+        return new 
+        { 
+            success = true, 
+            enabled = _coordinator.IsSlideshowEnabled,
+            message = _coordinator.IsSlideshowEnabled ? "Slideshow started" : "Slideshow paused"
+        };
+    }
+
+    private object GetCacheStats()
+    {
+        var mediaInfo = _coordinator.GetCurrentMediaInfo();
+        return new
+        {
+            CacheFileCount = mediaInfo?.CacheFileCount ?? 0,
+            CacheSizeGB = mediaInfo?.CacheSizeGB ?? 0,
+            CacheSizeLimit = _config.Value.CacheSizeGB,
+            NetworkRefreshPercentage = _config.Value.NetworkRefreshPercentage
+        };
+    }
+
+    public void Stop()
+    {
+        _isRunning = false;
+        _listener?.Stop();
+        _listener?.Close();
+        Logger.WriteLine("ApiServer: Stopped");
+    }
+}

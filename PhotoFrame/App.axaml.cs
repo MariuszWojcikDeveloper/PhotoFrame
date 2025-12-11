@@ -72,6 +72,7 @@ public partial class App : Application
             return new CacheManager(config, repository, MediaExtensions.AllExtensions);
         });
         services.AddSingleton<MediaFileManager>();
+        services.AddSingleton<ApiServer>();
         services.AddTransient<MainWindow>();
         
         ServiceProvider = services.BuildServiceProvider();
@@ -84,8 +85,16 @@ public partial class App : Application
             // Get MainWindow from DI
             desktop.MainWindow = ServiceProvider!.GetRequiredService<MainWindow>();
             
+            // Start API server
+            var apiServer = ServiceProvider.GetRequiredService<ApiServer>();
+            _ = apiServer.StartAsync(); // Fire and forget
+            
             // Handle application shutdown
-            desktop.Exit += (sender, e) => ServiceProvider?.Dispose();
+            desktop.Exit += (sender, e) =>
+            {
+                apiServer.Stop();
+                ServiceProvider?.Dispose();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

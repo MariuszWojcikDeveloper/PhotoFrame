@@ -1,0 +1,173 @@
+# PhotoFrame API Server
+
+The PhotoFrame application now includes a built-in HTTP API server that allows you to remotely control the slideshow from any device on your local network.
+
+## Features
+
+- **Web UI**: Access a responsive web interface to view current photo/video details and control the slideshow
+- **REST API**: Programmatically control the PhotoFrame via HTTP endpoints
+- **Real-time Status**: View current media information, cache statistics, and slideshow state
+- **Remote Control**: Play/pause slideshow and skip to next media from your phone or tablet
+
+## Getting Started
+
+1. **Start the PhotoFrame application** - The API server automatically starts on port 5000
+
+2. **Access the Web UI**:
+   - On the same computer: `http://localhost:5000`
+   - From other devices on your network: `http://[raspberry-pi-ip]:5000`
+   - Example: `http://192.168.1.100:5000`
+
+## Web Interface
+
+The web UI displays:
+
+- **Current Media Details**:
+  - File name and location
+  - Media type (photo or video)
+  - File size
+  - Number of times shown
+  - Slideshow interval
+
+- **Cache Statistics**:
+  - Number of cached files
+  - Total cache size
+
+- **Controls**:
+  - Play/Pause slideshow
+  - Skip to next media
+
+The interface automatically refreshes every 5 seconds to show the latest information.
+
+## API Endpoints
+
+### GET /api/status
+Get current slideshow status and media information.
+
+**Response:**
+```json
+{
+  "isSlideshowEnabled": true,
+  "slideshowInterval": 60,
+  "currentMedia": {
+    "fileName": "IMG_1234.jpg",
+    "fileSizeKB": 2048,
+    "isVideo": false,
+    "timesShown": 5,
+    "networkPath": "/home/wmario/nas/photo/Official/IMG_1234.jpg",
+    "fileExtension": ".jpg"
+  },
+  "cacheFileCount": 150,
+  "cacheSizeGB": 1.85,
+  "isNetworkUnavailable": false,
+  "networkUnavailableUntil": null
+}
+```
+
+### POST /api/next
+Skip to the next media item in the slideshow.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Showing next media"
+}
+```
+
+### POST /api/toggle
+Toggle slideshow between playing and paused states.
+
+**Response:**
+```json
+{
+  "success": true,
+  "enabled": false,
+  "message": "Slideshow paused"
+}
+```
+
+### GET /api/cache/stats
+Get detailed cache statistics.
+
+**Response:**
+```json
+{
+  "cacheFileCount": 150,
+  "cacheSizeGB": 1.85,
+  "cacheSizeLimit": 2,
+  "networkRefreshPercentage": 10
+}
+```
+
+## Configuration
+
+The API server runs on port 5000 by default. This can be changed by modifying the `StartAsync()` call in `App.axaml.cs`.
+
+## Accessing from Mobile Devices
+
+1. Make sure your phone/tablet is connected to the same Wi-Fi network as your Raspberry Pi
+2. Find your Raspberry Pi's IP address:
+   - Run `hostname -I` on the Pi
+   - Or check your router's connected devices list
+3. Open a web browser on your mobile device
+4. Navigate to `http://[pi-ip-address]:5000`
+5. Add to your home screen for quick access
+
+## Examples
+
+### Using curl
+
+```bash
+# Get current status
+curl http://192.168.1.100:5000/api/status
+
+# Skip to next media
+curl -X POST http://192.168.1.100:5000/api/next
+
+# Toggle slideshow
+curl -X POST http://192.168.1.100:5000/api/toggle
+```
+
+### Using JavaScript
+
+```javascript
+const API_BASE = 'http://192.168.1.100:5000/api';
+
+// Get status
+const response = await fetch(`${API_BASE}/status`);
+const status = await response.json();
+console.log(status);
+
+// Skip to next
+await fetch(`${API_BASE}/next`, { method: 'POST' });
+
+// Toggle slideshow
+await fetch(`${API_BASE}/toggle`, { method: 'POST' });
+```
+
+## Security Note
+
+The API server is designed for local network use only. It does not include authentication or encryption (HTTPS). Do not expose port 5000 to the internet.
+
+If you need remote access from outside your home network, consider using:
+- Tailscale (VPN)
+- Cloudflare Tunnel
+- SSH port forwarding
+
+## Troubleshooting
+
+**Cannot connect to the API:**
+- Verify the PhotoFrame application is running
+- Check the console/logs for "ApiServer: Started on port 5000"
+- Ensure firewall allows connections on port 5000
+- Verify you're using the correct IP address
+
+**Web UI shows "Failed to connect":**
+- The PhotoFrame application may not be running
+- Check the browser console for error messages
+- Try accessing `/api/status` directly to test the API
+
+**Getting 404 errors:**
+- Ensure the `wwwroot` folder exists in the application directory
+- Check that `wwwroot/index.html` was copied during build
