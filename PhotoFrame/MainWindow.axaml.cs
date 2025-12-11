@@ -113,6 +113,9 @@ public partial class MainWindow : Window
 
     private async Task ShowMediaAsync(CurrentMedia media)
     {
+        // Stop any currently playing video before showing new media
+        _videoPlayer?.Stop();
+        
         UpdateMediaInfo();
 
         Logger.WriteLine($"ShowMediaAsync: Displaying {(media.IsVideo ? "video" : "image")}: {media.FileName}");
