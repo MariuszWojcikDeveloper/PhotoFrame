@@ -56,21 +56,42 @@ public class MediaFileManager
             // Sync local storage with database
             _cacheManager.CleanupLocalStorage();
             
-            // Scan and dump photo list from NetworkLocationPhoto if configured and enabled
-            if (_config.EnableStartupFolderScan && !string.IsNullOrWhiteSpace(_config.NetworkLocationPhoto))
+            // Rescan folders if enabled
+            if (_config.EnableStartupFolderScan)
             {
-                ScanAndDumpPhotoList(_config.NetworkLocationPhoto);
-            }
-            
-            // Scan and dump video list from NetworkLocationVideos if configured and enabled
-            if (_config.EnableStartupFolderScan && !string.IsNullOrWhiteSpace(_config.NetworkLocationVideos))
-            {
-                ScanAndDumpVideoList(_config.NetworkLocationVideos);
+                RescanFolders();
             }
         }
         catch (Exception ex)
         {
             Logger.LogError($"MediaFileManager: Error loading from config: {ex.Message}", ex);
+            throw;
+        }
+    }
+
+    public void RescanFolders()
+    {
+        Logger.WriteLine("MediaFileManager: Folder rescan initiated");
+        
+        try
+        {
+            // Scan photos if configured
+            if (!string.IsNullOrWhiteSpace(_config.NetworkLocationPhoto))
+            {
+                ScanAndDumpPhotoList(_config.NetworkLocationPhoto);
+            }
+            
+            // Scan videos if configured
+            if (!string.IsNullOrWhiteSpace(_config.NetworkLocationVideos))
+            {
+                ScanAndDumpVideoList(_config.NetworkLocationVideos);
+            }
+            
+            Logger.WriteLine("MediaFileManager: Folder rescan completed");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"MediaFileManager: Error during folder rescan: {ex.Message}", ex);
             throw;
         }
     }

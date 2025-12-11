@@ -38,6 +38,7 @@ The web UI displays:
 - **Controls**:
   - Play/Pause slideshow
   - Skip to next media
+  - Rescan folders for new content
 
 The interface automatically refreshes every 5 seconds to show the latest information.
 
@@ -102,6 +103,19 @@ Get detailed cache statistics.
 }
 ```
 
+### POST /api/rescan
+Rescan network folders to discover new photos and videos.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Folders rescanned successfully"
+}
+```
+
+**Note:** This operation scans the configured `NetworkLocationPhoto` and `NetworkLocationVideos` directories and adds any new media files to the database. It may take some time depending on the number of files.
+
 ## Configuration
 
 The API server port can be configured in `photoframe-config.json`:
@@ -161,6 +175,9 @@ curl -X POST http://192.168.1.100:5000/api/next
 
 # Toggle slideshow
 curl -X POST http://192.168.1.100:5000/api/toggle
+
+# Rescan folders
+curl -X POST http://192.168.1.100:5000/api/rescan
 ```
 
 ### Using JavaScript
@@ -178,6 +195,9 @@ await fetch(`${API_BASE}/next`, { method: 'POST' });
 
 // Toggle slideshow
 await fetch(`${API_BASE}/toggle`, { method: 'POST' });
+
+// Rescan folders
+await fetch(`${API_BASE}/rescan`, { method: 'POST' });
 ```
 
 ## Security Note

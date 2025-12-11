@@ -122,6 +122,14 @@
             margin-top: 20px;
         }
 
+        .controls.has-rescan {
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .btn-rescan {
+            grid-column: 1 / -1;
+        }
+
         button {
             padding: 15px 30px;
             font-size: 1em;
@@ -154,6 +162,17 @@
 
         .btn-toggle.paused {
             background: #f59e0b;
+        }
+
+        .btn-rescan {
+            background: #8b5cf6;
+            color: white;
+        }
+
+        .btn-rescan:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+            opacity: 0.6;
         }
 
         .cache-stats {
@@ -243,6 +262,7 @@
                 <div class="controls">
                     <button id="btn-toggle" class="btn-toggle">Pause</button>
                     <button id="btn-next" class="btn-next">Next</button>
+                    <button id="btn-rescan" class="btn-rescan">Rescan Folders</button>
                 </div>
 
                 <div class="refresh-time">
@@ -403,6 +423,39 @@
             }
         }
 
+        async function handleRescan() {
+            const btnRescan = document.getElementById('btn-rescan');
+            
+            try {
+                // Disable button and show loading state
+                btnRescan.disabled = true;
+                btnRescan.textContent = 'Rescanning...';
+                
+                const response = await fetch(`${API_BASE}/rescan`, { method: 'POST' });
+                if (!response.ok) throw new Error('Failed to rescan folders');
+                
+                const result = await response.json();
+                console.log(result.message);
+                
+                if (result.success) {
+                    btnRescan.textContent = 'Rescan Complete!';
+                    setTimeout(() => {
+                        btnRescan.textContent = 'Rescan Folders';
+                        btnRescan.disabled = false;
+                    }, 2000);
+                } else {
+                    showError(result.message || 'Failed to rescan folders');
+                    btnRescan.textContent = 'Rescan Folders';
+                    btnRescan.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to rescan folders');
+                btnRescan.textContent = 'Rescan Folders';
+                btnRescan.disabled = false;
+            }
+        }
+
         function showError(message) {
             const errorContainer = document.getElementById('error-container');
             errorContainer.innerHTML = `<div class="card error">${message}</div>`;
@@ -415,6 +468,10 @@
         // Event listeners
         document.getElementById('btn-next').addEventListener('click', handleNext);
         document.getElementById('btn-toggle').addEventListener('click', handleToggle);
+        document.getElementById('btn-rescan').addEventListener('click', handleRescan);
+
+        // Add class to controls for proper grid layout
+        document.querySelector('.controls').classList.add('has-rescan');
 
         // Initialize
         fetchStatus();

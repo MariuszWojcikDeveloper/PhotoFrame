@@ -10,6 +10,7 @@ A cross-platform digital photo frame application that displays photos and videos
 - 📊 **SQLite Database** - Tracks media files and viewing statistics
 - ⚡ **Cross-platform** - Runs on Windows, Linux (including Raspberry Pi), and macOS
 - 🎬 **VLC Integration** - Uses LibVLC for high-quality video playback
+- 🌐 **Web API & Remote Control** - Built-in HTTP API server with responsive web interface for remote control from any device (see [API_README.md](PhotoFrame/API_README.md))
 
 ## Prerequisites
 
@@ -182,6 +183,16 @@ Alternatively, add to `photoframe-config.json` (note: this stores credentials in
 | **Space** | Toggle slideshow (pause/resume) |
 | **F11** | Toggle fullscreen |
 | **Escape** | Exit application |
+
+## Web Interface & Remote Control
+
+PhotoFrame includes a built-in HTTP API server with a responsive web interface that allows you to:
+- View current photo/video details and cache statistics
+- Play/pause the slideshow
+- Skip to the next media
+- **Rescan folders** to discover new photos and videos without restarting the app
+
+Access the web interface at `http://localhost:5000` (or your configured port). For detailed API documentation, see [API_README.md](PhotoFrame/API_README.md).
 
 ## How It Works
 

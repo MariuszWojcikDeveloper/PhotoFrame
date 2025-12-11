@@ -11,7 +11,8 @@ namespace PhotoFrame;
 
 public class ApiServer
 {
-    private readonly ISlideshowCoordinator _coordinator;    
+    private readonly ISlideshowCoordinator _coordinator;
+    private readonly MediaFileManager _mediaManager;
     private readonly IOptions<PhotoFrameConfig> _config;
     private HttpListener? _listener;
     private readonly string _wwwRootPath;
@@ -23,7 +24,8 @@ public class ApiServer
         CacheManager cacheManager,
         IOptions<PhotoFrameConfig> config)
     {
-        _coordinator = coordinator;        
+        _coordinator = coordinator;
+        _mediaManager = mediaManager;
         _config = config;
         _wwwRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
     }
@@ -118,6 +120,7 @@ public class ApiServer
                 "/api/next" => await HandleNextAsync(),
                 "/api/toggle" => HandleToggle(),
                 "/api/cache/stats" => GetCacheStats(),
+                "/api/rescan" => HandleRescan(),
                 _ => new { error = "Unknown endpoint" }
             };
 
@@ -264,6 +267,28 @@ public class ApiServer
             CacheSizeLimit = _config.Value.CacheSizeGB,
             NetworkRefreshPercentage = _config.Value.NetworkRefreshPercentage
         };
+    }
+
+    private object HandleRescan()
+    {
+        try
+        {
+            _mediaManager.RescanFolders();
+            return new
+            {
+                success = true,
+                message = "Folders rescanned successfully"
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to rescan folders: {ex.Message}", ex);
+            return new
+            {
+                success = false,
+                message = $"Failed to rescan folders: {ex.Message}"
+            };
+        }
     }
 
     public void Stop()
