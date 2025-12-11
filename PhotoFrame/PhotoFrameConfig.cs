@@ -29,6 +29,9 @@ public class PhotoFrameConfig
     [Range(1, 3600, ErrorMessage = "SlideshowInterval must be between 1 and 3600 seconds")]
     public int SlideshowInterval { get; set; } = 60;
     
+    [Range(1, 65535, ErrorMessage = "ApiServerPort must be between 1 and 65535")]
+    public int ApiServerPort { get; set; } = 5000;
+    
     public bool EnableLogging { get; set; } = true;
     
     [Required(ErrorMessage = "LogFilePath is required")]

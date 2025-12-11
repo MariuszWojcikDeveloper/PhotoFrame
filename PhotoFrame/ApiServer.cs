@@ -32,17 +32,18 @@ public class ApiServer
         _wwwRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
     }
 
-    public async Task StartAsync(int port = 5000)
+    public async Task StartAsync(int? port = null)
     {
         try
         {
+            var actualPort = port ?? _config.Value.ApiServerPort;
             _listener = new HttpListener();
-            _listener.Prefixes.Add($"http://*:{port}/");
+            _listener.Prefixes.Add($"http://*:{actualPort}/");
             _listener.Start();
             _isRunning = true;
             
-            Logger.WriteLine($"ApiServer: Started on port {port}");
-            Logger.WriteLine($"ApiServer: Web UI available at http://localhost:{port}");
+            Logger.WriteLine($"ApiServer: Started on port {actualPort}");
+            Logger.WriteLine($"ApiServer: Web UI available at http://localhost:{actualPort}");
 
             while (_isRunning && _listener.IsListening)
             {
