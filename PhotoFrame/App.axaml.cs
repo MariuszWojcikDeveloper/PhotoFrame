@@ -5,10 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using PhotoFrame.Audio;
 using PhotoFrame.DataAccess;
 using PhotoFrame.Services;
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace PhotoFrame;
 
@@ -57,6 +59,22 @@ public partial class App : Application
         // Register business logic services
         services.AddSingleton<IScreenMonitoringService, ScreenMonitoringService>();
         services.AddSingleton<ISlideshowCoordinator, SlideshowCoordinator>();
+        
+        // Register audio controller (platform-specific)
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            services.AddSingleton<IAudioController, WindowsAudioController>();
+            Logger.WriteLine("App: Registered Windows audio controller");
+        }
+        else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        {
+            services.AddSingleton<IAudioController, LinuxAudioController>();
+            Logger.WriteLine("App: Registered Linux audio controller");
+        }
+        else
+        {
+            Logger.WriteLine("App: No audio controller registered (unsupported platform)");
+        }
         
         // Configure SQLite database
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "media.db");

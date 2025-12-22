@@ -21,6 +21,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.10" />
     <PackageReference Include="MetadataExtractor" Version="2.8.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.0" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Smdn.TPSmartHomeDevices.Tapo" Version="2.0.0" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" Condition="'$(RuntimeIdentifier)' == '' OR $(RuntimeIdentifier.StartsWith('win'))" />
     <PackageReference Include="Serilog" Version="4.1.0" />

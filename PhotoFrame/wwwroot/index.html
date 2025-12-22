@@ -245,6 +245,131 @@
             text-align: center;
             margin-top: 10px;
         }
+
+        /* Audio Controls */
+        .audio-controls {
+            margin-top: 20px;
+        }
+
+        .volume-control {
+            margin-bottom: 20px;
+        }
+
+        .volume-slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .volume-slider {
+            flex: 1;
+            height: 8px;
+            border-radius: 5px;
+            background: #e5e7eb;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .volume-slider::-webkit-slider-thumb:hover {
+            background: #5568d3;
+            transform: scale(1.1);
+        }
+
+        .volume-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+
+        .volume-slider::-moz-range-thumb:hover {
+            background: #5568d3;
+            transform: scale(1.1);
+        }
+
+        .volume-value {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #667eea;
+            min-width: 50px;
+            text-align: right;
+        }
+
+        .audio-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .btn-mute {
+            background: #f59e0b;
+            color: white;
+        }
+
+        .btn-mute.muted {
+            background: #ef4444;
+        }
+
+        .btn-refresh-audio {
+            background: #06b6d4;
+            color: white;
+        }
+
+        .device-selector {
+            margin-top: 20px;
+        }
+
+        .device-selector label {
+            display: block;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .device-selector select {
+            width: 100%;
+            padding: 12px;
+            font-size: 1em;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            background: white;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+
+        .device-selector select:hover {
+            border-color: #667eea;
+        }
+
+        .device-selector select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .audio-unavailable {
+            background: #fef3c7;
+            color: #92400e;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: 600;
+        }
     </style>
 </head>
 <body>
@@ -287,6 +412,34 @@
                 <h2 style="margin-bottom: 15px;">Cache Statistics</h2>
                 <div id="cache-stats" class="cache-stats">
                     <!-- Cache stats will be inserted here -->
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 style="margin-bottom: 15px;">Audio Control</h2>
+                <div id="audio-unavailable" class="audio-unavailable" style="display: none;">
+                    Audio control not available on this platform
+                </div>
+                <div id="audio-controls" class="audio-controls">
+                    <div class="volume-control">
+                        <label for="volume-slider">Volume</label>
+                        <div class="volume-slider-container">
+                            <input type="range" id="volume-slider" class="volume-slider" min="0" max="100" value="50">
+                            <span id="volume-value" class="volume-value">50%</span>
+                        </div>
+                    </div>
+
+                    <div class="audio-buttons">
+                        <button id="btn-mute" class="btn-mute">🔊 Unmuted</button>
+                        <button id="btn-refresh-audio" class="btn-refresh-audio">🔄 Refresh</button>
+                    </div>
+
+                    <div class="device-selector">
+                        <label for="audio-device">Audio Output Device</label>
+                        <select id="audio-device">
+                            <option value="">Loading devices...</option>
+                        </select>
+                    </div>
                 </div>
             </div>
         </div>
@@ -543,6 +696,202 @@
         // Initialize
         fetchStatus();
         setInterval(fetchStatus, 5000); // Refresh every 5 seconds
+        
+        // Audio Control Functions
+        let currentVolume = 50;
+        let isMuted = false;
+        let audioAvailable = true;
+
+        async function initAudioControls() {
+            try {
+                // Try to get current volume to check if audio API is available
+                const volumeResponse = await fetch(`${API_BASE}/audio/volume`);
+                
+                if (!volumeResponse.ok) {
+                    audioAvailable = false;
+                    document.getElementById('audio-controls').style.display = 'none';
+                    document.getElementById('audio-unavailable').style.display = 'block';
+                    return;
+                }
+                
+                const volumeData = await volumeResponse.json();
+                if (volumeData.error) {
+                    audioAvailable = false;
+                    document.getElementById('audio-controls').style.display = 'none';
+                    document.getElementById('audio-unavailable').style.display = 'block';
+                    return;
+                }
+                
+                // Load current audio state
+                await refreshAudioState();
+                
+                // Setup event listeners
+                const volumeSlider = document.getElementById('volume-slider');
+                const muteButton = document.getElementById('btn-mute');
+                const refreshButton = document.getElementById('btn-refresh-audio');
+                const deviceSelect = document.getElementById('audio-device');
+                
+                // Volume slider with debounce
+                let volumeTimeout;
+                volumeSlider.addEventListener('input', (e) => {
+                    const volume = parseInt(e.target.value);
+                    document.getElementById('volume-value').textContent = volume + '%';
+                    currentVolume = volume;
+                    
+                    clearTimeout(volumeTimeout);
+                    volumeTimeout = setTimeout(() => setVolume(volume), 300);
+                });
+                
+                // Mute button
+                muteButton.addEventListener('click', toggleMute);
+                
+                // Refresh button
+                refreshButton.addEventListener('click', refreshAudioState);
+                
+                // Device selector
+                deviceSelect.addEventListener('change', async (e) => {
+                    const deviceId = e.target.value;
+                    if (deviceId) {
+                        await setAudioDevice(deviceId);
+                    }
+                });
+                
+            } catch (error) {
+                console.error('Error initializing audio controls:', error);
+                audioAvailable = false;
+                document.getElementById('audio-controls').style.display = 'none';
+                document.getElementById('audio-unavailable').style.display = 'block';
+            }
+        }
+
+        async function refreshAudioState() {
+            try {
+                // Get volume
+                const volumeResponse = await fetch(`${API_BASE}/audio/volume`);
+                const volumeData = await volumeResponse.json();
+                if (volumeData.volume !== undefined) {
+                    currentVolume = volumeData.volume;
+                    document.getElementById('volume-slider').value = currentVolume;
+                    document.getElementById('volume-value').textContent = currentVolume + '%';
+                }
+                
+                // Get mute state
+                const muteResponse = await fetch(`${API_BASE}/audio/mute`);
+                const muteData = await muteResponse.json();
+                if (muteData.muted !== undefined) {
+                    isMuted = muteData.muted;
+                    updateMuteButton();
+                }
+                
+                // Get devices
+                const devicesResponse = await fetch(`${API_BASE}/audio/devices`);
+                const devicesData = await devicesResponse.json();
+                if (devicesData.devices) {
+                    updateDeviceList(devicesData.devices);
+                }
+                
+            } catch (error) {
+                console.error('Error refreshing audio state:', error);
+            }
+        }
+
+        async function setVolume(volume) {
+            try {
+                const response = await fetch(`${API_BASE}/audio/volume`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ volume })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    console.log(`Volume set to ${volume}%`);
+                } else {
+                    showError('Failed to set volume: ' + (result.message || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Error setting volume:', error);
+                showError('Failed to set volume');
+            }
+        }
+
+        async function toggleMute() {
+            try {
+                const newMuteState = !isMuted;
+                const response = await fetch(`${API_BASE}/audio/mute`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ muted: newMuteState })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    isMuted = newMuteState;
+                    updateMuteButton();
+                    console.log(`Audio ${isMuted ? 'muted' : 'unmuted'}`);
+                } else {
+                    showError('Failed to toggle mute: ' + (result.message || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Error toggling mute:', error);
+                showError('Failed to toggle mute');
+            }
+        }
+
+        function updateMuteButton() {
+            const muteButton = document.getElementById('btn-mute');
+            if (isMuted) {
+                muteButton.textContent = '🔇 Muted';
+                muteButton.classList.add('muted');
+            } else {
+                muteButton.textContent = '🔊 Unmuted';
+                muteButton.classList.remove('muted');
+            }
+        }
+
+        function updateDeviceList(devices) {
+            const deviceSelect = document.getElementById('audio-device');
+            if (devices.length === 0) {
+                deviceSelect.innerHTML = '<option value="">No devices available</option>';
+                deviceSelect.disabled = true;
+                return;
+            }
+            
+            deviceSelect.disabled = false;
+            deviceSelect.innerHTML = devices.map(device => 
+                `<option value="${device.id}" ${device.isDefault ? 'selected' : ''}>
+                    ${device.name}${device.isDefault ? ' (Current)' : ''}
+                </option>`
+            ).join('');
+        }
+
+        async function setAudioDevice(deviceId) {
+            try {
+                const response = await fetch(`${API_BASE}/audio/device`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ deviceId })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    console.log(`Audio device changed to ${deviceId}`);
+                    // Refresh device list to show new default
+                    setTimeout(refreshAudioState, 500);
+                } else {
+                    showError('Failed to change audio device: ' + (result.message || 'Unknown error'));
+                    // Revert selection
+                    refreshAudioState();
+                }
+            } catch (error) {
+                console.error('Error setting audio device:', error);
+                showError('Failed to change audio device');
+                refreshAudioState();
+            }
+        }
+
+        // Initialize audio controls after page loads
+        initAudioControls();
     </script>
 </body>
 </html>

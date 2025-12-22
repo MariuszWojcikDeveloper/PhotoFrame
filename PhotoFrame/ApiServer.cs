@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
+using PhotoFrame.Audio;
 using PhotoFrame.Services;
 
 namespace PhotoFrame;
@@ -15,6 +16,7 @@ public class ApiServer
     private readonly MediaFileManager _mediaManager;
     private readonly IOptions<PhotoFrameConfig> _config;
     private readonly VideoPlayer? _videoPlayer;
+    private readonly IAudioController? _audioController;
     private HttpListener? _listener;
     private readonly string _wwwRootPath;
     private bool _isRunning;
@@ -24,12 +26,14 @@ public class ApiServer
         MediaFileManager mediaManager,
         CacheManager cacheManager,
         IOptions<PhotoFrameConfig> config,
-        VideoPlayer? videoPlayer = null)
+        VideoPlayer? videoPlayer = null,
+        IAudioController? audioController = null)
     {
         _coordinator = coordinator;
         _mediaManager = mediaManager;
         _config = config;
         _videoPlayer = videoPlayer;
+        _audioController = audioController;
         _wwwRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
     }
 
@@ -125,6 +129,10 @@ public class ApiServer
                 "/api/cache/stats" => GetCacheStats(),
                 "/api/rescan" => HandleRescan(),
                 "/api/hide" => await HandleHideAsync(request),
+                "/api/audio/volume" => request.HttpMethod == "GET" ? await GetVolumeAsync() : await SetVolumeAsync(request),
+                "/api/audio/mute" => request.HttpMethod == "GET" ? await GetMuteAsync() : await SetMuteAsync(request),
+                "/api/audio/devices" => await GetAudioDevicesAsync(),
+                "/api/audio/device" => request.HttpMethod == "GET" ? await GetCurrentAudioDeviceAsync() : await SetAudioDeviceAsync(request),
                 _ => new { error = "Unknown endpoint" }
             };
 
@@ -353,9 +361,163 @@ public class ApiServer
         _listener?.Close();
         Logger.WriteLine("ApiServer: Stopped");
     }
+    
+    // Audio Control Methods
+    
+    private async Task<object> GetVolumeAsync()
+    {
+        if (_audioController == null)
+        {
+            return new { error = "Audio control not available on this platform" };
+        }
+        
+        var volume = await _audioController.GetVolumeAsync();
+        return new { volume };
+    }
+    
+    private async Task<object> SetVolumeAsync(HttpListenerRequest request)
+    {
+        if (_audioController == null)
+        {
+            return new { success = false, message = "Audio control not available" };
+        }
+        
+        try
+        {
+            using var reader = new StreamReader(request.InputStream, request.ContentEncoding);
+            var body = await reader.ReadToEndAsync();
+            var volumeRequest = JsonSerializer.Deserialize<VolumeRequest>(body, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            
+            if (volumeRequest == null || volumeRequest.Volume < 0 || volumeRequest.Volume > 100)
+            {
+                return new { success = false, message = "Invalid volume (must be 0-100)" };
+            }
+            
+            var success = await _audioController.SetVolumeAsync(volumeRequest.Volume);
+            return new { success, volume = volumeRequest.Volume };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to set volume: {ex.Message}", ex);
+            return new { success = false, message = $"Failed to set volume: {ex.Message}" };
+        }
+    }
+    
+    private async Task<object> GetMuteAsync()
+    {
+        if (_audioController == null)
+        {
+            return new { error = "Audio control not available" };
+        }
+        
+        var muted = await _audioController.IsMutedAsync();
+        return new { muted };
+    }
+    
+    private async Task<object> SetMuteAsync(HttpListenerRequest request)
+    {
+        if (_audioController == null)
+        {
+            return new { success = false, message = "Audio control not available" };
+        }
+        
+        try
+        {
+            using var reader = new StreamReader(request.InputStream, request.ContentEncoding);
+            var body = await reader.ReadToEndAsync();
+            var muteRequest = JsonSerializer.Deserialize<MuteRequest>(body, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            
+            if (muteRequest == null)
+            {
+                return new { success = false, message = "Invalid request" };
+            }
+            
+            var success = await _audioController.SetMuteAsync(muteRequest.Muted);
+            return new { success, muted = muteRequest.Muted };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to set mute: {ex.Message}", ex);
+            return new { success = false, message = $"Failed to set mute: {ex.Message}" };
+        }
+    }
+    
+    private async Task<object> GetAudioDevicesAsync()
+    {
+        if (_audioController == null)
+        {
+            return new { error = "Audio control not available" };
+        }
+        
+        var devices = await _audioController.GetOutputDevicesAsync();
+        return new { devices };
+    }
+    
+    private async Task<object> GetCurrentAudioDeviceAsync()
+    {
+        if (_audioController == null)
+        {
+            return new { error = "Audio control not available" };
+        }
+        
+        var device = await _audioController.GetCurrentOutputDeviceAsync();
+        return new { device };
+    }
+    
+    private async Task<object> SetAudioDeviceAsync(HttpListenerRequest request)
+    {
+        if (_audioController == null)
+        {
+            return new { success = false, message = "Audio control not available" };
+        }
+        
+        try
+        {
+            using var reader = new StreamReader(request.InputStream, request.ContentEncoding);
+            var body = await reader.ReadToEndAsync();
+            var deviceRequest = JsonSerializer.Deserialize<AudioDeviceRequest>(body, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            
+            if (deviceRequest == null || string.IsNullOrEmpty(deviceRequest.DeviceId))
+            {
+                return new { success = false, message = "Invalid device ID" };
+            }
+            
+            var success = await _audioController.SetOutputDeviceAsync(deviceRequest.DeviceId);
+            return new { success, deviceId = deviceRequest.DeviceId };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to set audio device: {ex.Message}", ex);
+            return new { success = false, message = $"Failed to set audio device: {ex.Message}" };
+        }
+    }
 }
 
 public class HideMediaRequest
 {
     public int MediaId { get; set; }
+}
+
+public class VolumeRequest
+{
+    public int Volume { get; set; }
+}
+
+public class MuteRequest
+{
+    public bool Muted { get; set; }
+}
+
+public class AudioDeviceRequest
+{
+    public string DeviceId { get; set; } = string.Empty;
 }
