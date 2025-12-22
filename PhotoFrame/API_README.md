@@ -117,6 +117,32 @@ Rescan network folders to discover new photos and videos.
 
 **Note:** This operation scans the configured `NetworkLocationPhoto` and `NetworkLocationVideos` directories and adds any new media files to the database. It may take some time depending on the number of files.
 
+### POST /api/cache/clear
+Clear all cached files and reset the database. All media will need to be re-downloaded from the network.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Cache cleared successfully",
+  "filesRemoved": 150,
+  "bytesFreed": 1950000000,
+  "gbFreed": 1.82
+}
+```
+
+**?? Warning:** This operation:
+- Deletes all cached media files from disk
+- Resets `TimesShown` to 0 for all media in the database
+- Forces all media to be re-downloaded from network on next display
+- Cannot be undone
+
+**Use cases:**
+- Free up disk space completely
+- Fix corrupted cache files
+- Start fresh after network media reorganization
+- Troubleshooting cache-related issues
+
 ### POST /api/hide
 Mark the current media to never be displayed again.
 
@@ -200,6 +226,9 @@ curl -X POST http://192.168.1.100:5000/api/toggle
 # Rescan folders
 curl -X POST http://192.168.1.100:5000/api/rescan
 
+# Clear cache (WARNING: Deletes all cached files)
+curl -X POST http://192.168.1.100:5000/api/cache/clear
+
 # Hide current media (prevent it from being displayed)
 curl -X POST http://192.168.1.100:5000/api/hide \
   -H "Content-Type: application/json" \
@@ -224,6 +253,9 @@ await fetch(`${API_BASE}/toggle`, { method: 'POST' });
 
 // Rescan folders
 await fetch(`${API_BASE}/rescan`, { method: 'POST' });
+
+// Clear cache
+await fetch(`${API_BASE}/cache/clear`, { method: 'POST' });
 
 // Hide current media
 await fetch(`${API_BASE}/hide`, {

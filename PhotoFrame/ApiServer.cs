@@ -14,6 +14,7 @@ public class ApiServer
 {
     private readonly ISlideshowCoordinator _coordinator;
     private readonly MediaFileManager _mediaManager;
+    private readonly CacheManager _cacheManager;
     private readonly IOptions<PhotoFrameConfig> _config;
     private readonly VideoPlayer? _videoPlayer;
     private readonly IAudioController? _audioController;
@@ -31,6 +32,7 @@ public class ApiServer
     {
         _coordinator = coordinator;
         _mediaManager = mediaManager;
+        _cacheManager = cacheManager;
         _config = config;
         _videoPlayer = videoPlayer;
         _audioController = audioController;
@@ -127,6 +129,7 @@ public class ApiServer
                 "/api/next" => await HandleNextAsync(),
                 "/api/toggle" => HandleToggle(),
                 "/api/cache/stats" => GetCacheStats(),
+                "/api/cache/clear" => HandleClearCache(),
                 "/api/rescan" => HandleRescan(),
                 "/api/hide" => await HandleHideAsync(request),
                 "/api/audio/volume" => request.HttpMethod == "GET" ? await GetVolumeAsync() : await SetVolumeAsync(request),
@@ -300,6 +303,35 @@ public class ApiServer
             {
                 success = false,
                 message = $"Failed to rescan folders: {ex.Message}"
+            };
+        }
+    }
+
+    private object HandleClearCache()
+    {
+        try
+        {
+            var (filesRemoved, bytesFreed) = _cacheManager.ClearCache();
+            var gbFreed = bytesFreed / (1024.0 * 1024.0 * 1024.0);
+            
+            Logger.WriteLine($"ApiServer: Cache cleared - {filesRemoved} files, {gbFreed:F2} GB freed");
+            
+            return new
+            {
+                success = true,
+                message = "Cache cleared successfully",
+                filesRemoved,
+                bytesFreed,
+                gbFreed = Math.Round(gbFreed, 2)
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to clear cache: {ex.Message}", ex);
+            return new
+            {
+                success = false,
+                message = $"Failed to clear cache: {ex.Message}"
             };
         }
     }

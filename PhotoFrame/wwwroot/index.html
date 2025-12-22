@@ -187,6 +187,17 @@
             opacity: 0.6;
         }
 
+        .btn-clear-cache {
+            background: #dc2626;
+            color: white;
+        }
+
+        .btn-clear-cache:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
         .cache-stats {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -401,6 +412,7 @@
                     <button id="btn-next" class="btn-next">Next</button>
                     <button id="btn-hide" class="btn-hide">Hide This Media</button>
                     <button id="btn-rescan" class="btn-rescan">Rescan Folders</button>
+                    <button id="btn-clear-cache" class="btn-clear-cache">Clear Cache</button>
                 </div>
 
                 <div class="refresh-time">
@@ -675,6 +687,51 @@
             }
         }
 
+        async function handleClearCache() {
+            if (!confirm('⚠️ WARNING: This will clear ALL cached files!\n\nAll media will need to be re-downloaded from the network.\n\nAre you sure you want to continue?')) {
+                return;
+            }
+
+            const btnClearCache = document.getElementById('btn-clear-cache');
+            
+            try {
+                // Disable button and show loading state
+                btnClearCache.disabled = true;
+                btnClearCache.textContent = 'Clearing Cache...';
+                
+                const response = await fetch(`${API_BASE}/cache/clear`, { method: 'POST' });
+                if (!response.ok) throw new Error('Failed to clear cache');
+                
+                const result = await response.json();
+                console.log(result.message);
+                
+                if (result.success) {
+                    const message = `Cache cleared successfully!\n\nFiles removed: ${result.filesRemoved}\nSpace freed: ${result.gbFreed} GB`;
+                    btnClearCache.textContent = `✓ Cleared: ${result.gbFreed} GB`;
+                    
+                    // Show success message
+                    alert(message);
+                    
+                    // Refresh status to show updated cache stats
+                    fetchStatus();
+                    
+                    setTimeout(() => {
+                        btnClearCache.textContent = 'Clear Cache';
+                        btnClearCache.disabled = false;
+                    }, 3000);
+                } else {
+                    showError(result.message || 'Failed to clear cache');
+                    btnClearCache.textContent = 'Clear Cache';
+                    btnClearCache.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to clear cache');
+                btnClearCache.textContent = 'Clear Cache';
+                btnClearCache.disabled = false;
+            }
+        }
+
         function showError(message) {
             const errorContainer = document.getElementById('error-container');
             errorContainer.innerHTML = `<div class="card error">${message}</div>`;
@@ -689,6 +746,7 @@
         document.getElementById('btn-toggle').addEventListener('click', handleToggle);
         document.getElementById('btn-rescan').addEventListener('click', handleRescan);
         document.getElementById('btn-hide').addEventListener('click', handleHide);
+        document.getElementById('btn-clear-cache').addEventListener('click', handleClearCache);
 
         // Add class to controls for proper grid layout
         document.querySelector('.controls').classList.add('has-rescan');

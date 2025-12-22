@@ -33,10 +33,7 @@ public class CacheManager
     {
         Logger.WriteLine("CacheManager: Starting local storage cleanup");
         
-        var localFiles = Directory.GetFiles(_config.FolderPath, "*.*", SearchOption.AllDirectories)
-            .Where(file => _supportedExtensions.Contains(Path.GetExtension(file).ToLowerInvariant()))
-            .ToList();
-        
+        var localFiles = GetCacheFiles();
         int removedCount = 0;
         int resetCount = 0;
         
@@ -54,25 +51,31 @@ public class CacheManager
                 if (media == null || media.TimesShown == 0)
                 {
                     // File exists but TimesShown is 0 or null - remove the file
-                    File.Delete(localFile);
-                    removedCount++;
-                    Logger.WriteLine($"CacheManager: Removed local file with TimesShown=0: {localFile}");
+                    if (TryDeleteFile(localFile, out long fileSize))
+                    {
+                        removedCount++;
+                        Logger.WriteLine($"CacheManager: Removed local file with TimesShown=0: {localFile}");
+                    }
                 }
                 else if (media.DoNotDisplay)
                 {
                     // File is marked as DoNotDisplay - remove from cache
-                    File.Delete(localFile);
-                    _repository.ResetTimesShown(media.Id);
-                    removedCount++;
-                    Logger.WriteLine($"CacheManager: Removed DoNotDisplay file: {localFile}");
+                    if (TryDeleteFile(localFile, out long fileSize))
+                    {
+                        _repository.ResetTimesShown(media.Id);
+                        removedCount++;
+                        Logger.WriteLine($"CacheManager: Removed DoNotDisplay file: {localFile}");
+                    }
                 }
             }
             else
             {
                 // Filename is not a valid ID - remove it
-                File.Delete(localFile);
-                removedCount++;
-                Logger.WriteLine($"CacheManager: Removed local file with invalid name: {localFile}");
+                if (TryDeleteFile(localFile, out long fileSize))
+                {
+                    removedCount++;
+                    Logger.WriteLine($"CacheManager: Removed local file with invalid name: {localFile}");
+                }
             }
         }
         
@@ -81,8 +84,7 @@ public class CacheManager
         
         foreach (var media in mediaWithTimesShown)
         {
-            var extension = Path.GetExtension(media.Path);
-            var expectedLocalPath = Path.Combine(_config.FolderPath, $"{media.Id}{extension}");
+            var expectedLocalPath = GetLocalPath(media);
             
             if (!File.Exists(expectedLocalPath))
             {
@@ -130,43 +132,16 @@ public class CacheManager
             
             // Calculate how much space we need to free
             var spaceNeeded = (currentCacheSize + newFileSizeBytes) - cacheLimitBytes;
-            var spaceFreed = 0L;
-            var filesEvicted = 0;
             
-            // Get cached media files ordered by TimesShown (highest first)
-            // This excludes DoNotDisplay files
-            var cachedMedia = _repository.GetCachedMediaOrderedForEviction();
-            
-            foreach (var media in cachedMedia)
-            {
-                if (spaceFreed >= spaceNeeded)
-                {
-                    break;
-                }
-                
-                var localPath = GetLocalPath(media);
-                
-                if (File.Exists(localPath))
-                {
-                    var fileInfo = new FileInfo(localPath);
-                    var fileSize = fileInfo.Length;
-                    
-                    // Delete the file
-                    File.Delete(localPath);
-                    
-                    // Update database - set TimesShown to 0
-                    _repository.ResetTimesShown(media.Id);
-                    
-                    spaceFreed += fileSize;
-                    filesEvicted++;
-                    
-                    Logger.WriteLine($"CacheManager: Evicted file (TimesShown: {media.TimesShown}): {media.Path} - Freed {fileSize / (1024.0 * 1024.0):F2} MB");
-                }
-            }
+            // Evict least-used files until we have enough space
+            var (filesEvicted, spaceFreed) = EvictFiles(
+                _repository.GetCachedMediaOrderedForEviction(),
+                spaceNeeded,
+                media => $"Evicted file (TimesShown: {media.TimesShown}): {media.Path}"
+            );
             
             if (filesEvicted > 0)
             {
-                _repository.SaveChanges();
                 Logger.WriteLine($"CacheManager: Eviction complete - Removed {filesEvicted} files, Freed {spaceFreed / (1024.0 * 1024.0 * 1024.0):F2} GB");
             }
         }
@@ -186,38 +161,19 @@ public class CacheManager
         try
         {
             var doNotDisplayFiles = _repository.GetDoNotDisplayCachedMedia();
-            var evictedCount = 0;
-            var freedSpace = 0L;
             
-            foreach (var media in doNotDisplayFiles)
+            var (filesEvicted, spaceFreed) = EvictFiles(
+                doNotDisplayFiles,
+                long.MaxValue, // Remove all DoNotDisplay files
+                media => $"Evicted DoNotDisplay file: {media.Path}"
+            );
+            
+            if (filesEvicted > 0)
             {
-                var localPath = GetLocalPath(media);
-                
-                if (File.Exists(localPath))
-                {
-                    var fileInfo = new FileInfo(localPath);
-                    var fileSize = fileInfo.Length;
-                    
-                    // Delete the file
-                    File.Delete(localPath);
-                    
-                    // Reset TimesShown to 0 to mark as not cached
-                    _repository.ResetTimesShown(media.Id);
-                    
-                    evictedCount++;
-                    freedSpace += fileSize;
-                    
-                    Logger.WriteLine($"CacheManager: Evicted DoNotDisplay file: {media.Path} - Freed {fileSize / (1024.0 * 1024.0):F2} MB");
-                }
+                Logger.WriteLine($"CacheManager: Evicted {filesEvicted} DoNotDisplay files, Freed {spaceFreed / (1024.0 * 1024.0 * 1024.0):F2} GB");
             }
             
-            if (evictedCount > 0)
-            {
-                _repository.SaveChanges();
-                Logger.WriteLine($"CacheManager: Evicted {evictedCount} DoNotDisplay files, Freed {freedSpace / (1024.0 * 1024.0 * 1024.0):F2} GB");
-            }
-            
-            return evictedCount;
+            return filesEvicted;
         }
         catch (Exception ex)
         {
@@ -297,5 +253,115 @@ public class CacheManager
     {
         var extension = Path.GetExtension(mediaFile.Path);
         return Path.Combine(_config.FolderPath, $"{mediaFile.Id}{extension}");
+    }
+
+    /// <summary>
+    /// Clears all cached files and resets the database.
+    /// This will force all media to be re-downloaded from the network.
+    /// </summary>
+    /// <returns>Statistics about the clear operation (files removed, space freed)</returns>
+    public (int filesRemoved, long bytesFreed) ClearCache()
+    {
+        try
+        {
+            Logger.WriteLine("CacheManager: Starting full cache clear");
+            
+            var allCachedMedia = _repository.GetAllCachedMedia();
+            
+            // Evict all cached files
+            var (filesRemoved, bytesFreed) = EvictFiles(
+                allCachedMedia,
+                long.MaxValue, // Remove all files
+                media => $"Deleted cache file from {media.Path}"
+            );
+            
+            Logger.WriteLine($"CacheManager: Cache cleared - Removed {filesRemoved} files, Freed {bytesFreed / (1024.0 * 1024.0 * 1024.0):F2} GB, Reset {allCachedMedia.Count} database entries");
+            
+            return (filesRemoved, bytesFreed);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"CacheManager: Error clearing cache: {ex.Message}", ex);
+            return (0, 0);
+        }
+    }
+
+    // Private helper methods
+    
+    /// <summary>
+    /// Gets all cache files that match supported extensions
+    /// </summary>
+    private List<string> GetCacheFiles()
+    {
+        return Directory.GetFiles(_config.FolderPath, "*.*", SearchOption.AllDirectories)
+            .Where(file => _supportedExtensions.Contains(Path.GetExtension(file).ToLowerInvariant()))
+            .ToList();
+    }
+    
+    /// <summary>
+    /// Attempts to delete a file and returns whether it succeeded and the file size
+    /// </summary>
+    private bool TryDeleteFile(string filePath, out long fileSize)
+    {
+        try
+        {
+            var fileInfo = new FileInfo(filePath);
+            fileSize = fileInfo.Length;
+            File.Delete(filePath);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"CacheManager: Failed to delete file {filePath}: {ex.Message}", ex);
+            fileSize = 0;
+            return false;
+        }
+    }
+    
+    /// <summary>
+    /// Evicts files from cache until the space requirement is met
+    /// </summary>
+    /// <param name="mediaFiles">List of media files to consider for eviction</param>
+    /// <param name="spaceNeeded">Amount of space needed (bytes). Use long.MaxValue to evict all.</param>
+    /// <param name="logMessageFactory">Function to create log message for each evicted file</param>
+    /// <returns>Tuple of (files evicted, bytes freed)</returns>
+    private (int filesEvicted, long bytesFreed) EvictFiles(
+        List<MediaFile> mediaFiles,
+        long spaceNeeded,
+        Func<MediaFile, string> logMessageFactory)
+    {
+        int filesEvicted = 0;
+        long bytesFreed = 0;
+        
+        foreach (var media in mediaFiles)
+        {
+            if (bytesFreed >= spaceNeeded)
+            {
+                break;
+            }
+            
+            var localPath = GetLocalPath(media);
+            
+            if (File.Exists(localPath))
+            {
+                if (TryDeleteFile(localPath, out long fileSize))
+                {
+                    // Update database - set TimesShown to 0
+                    _repository.ResetTimesShown(media.Id);
+                    
+                    bytesFreed += fileSize;
+                    filesEvicted++;
+                    
+                    Logger.WriteLine($"CacheManager: {logMessageFactory(media)} - Freed {fileSize / (1024.0 * 1024.0):F2} MB");
+                }
+            }
+        }
+        
+        if (filesEvicted > 0)
+        {
+            _repository.SaveChanges();
+        }
+        
+        return (filesEvicted, bytesFreed);
     }
 }
