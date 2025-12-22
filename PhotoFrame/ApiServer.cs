@@ -14,6 +14,7 @@ public class ApiServer
     private readonly ISlideshowCoordinator _coordinator;
     private readonly MediaFileManager _mediaManager;
     private readonly IOptions<PhotoFrameConfig> _config;
+    private readonly VideoPlayer? _videoPlayer;
     private HttpListener? _listener;
     private readonly string _wwwRootPath;
     private bool _isRunning;
@@ -22,11 +23,13 @@ public class ApiServer
         ISlideshowCoordinator coordinator, 
         MediaFileManager mediaManager,
         CacheManager cacheManager,
-        IOptions<PhotoFrameConfig> config)
+        IOptions<PhotoFrameConfig> config,
+        VideoPlayer? videoPlayer = null)
     {
         _coordinator = coordinator;
         _mediaManager = mediaManager;
         _config = config;
+        _videoPlayer = videoPlayer;
         _wwwRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
     }
 
@@ -121,6 +124,7 @@ public class ApiServer
                 "/api/toggle" => HandleToggle(),
                 "/api/cache/stats" => GetCacheStats(),
                 "/api/rescan" => HandleRescan(),
+                "/api/hide" => await HandleHideAsync(request),
                 _ => new { error = "Unknown endpoint" }
             };
 
@@ -226,6 +230,7 @@ public class ApiServer
             SlideshowInterval = _coordinator.SlideshowInterval,
             CurrentMedia = mediaInfo?.CurrentMedia != null ? new
             {
+                MediaId = mediaInfo.CurrentMedia.MediaId,
                 FileName = mediaInfo.CurrentMedia.FileName,
                 FileSizeKB = mediaInfo.CurrentMedia.FileSizeKB,
                 IsVideo = mediaInfo.CurrentMedia.IsVideo,
@@ -291,6 +296,56 @@ public class ApiServer
         }
     }
 
+    private async Task<object> HandleHideAsync(HttpListenerRequest request)
+    {
+        try
+        {
+            // Read the request body to get mediaId
+            using var reader = new StreamReader(request.InputStream, request.ContentEncoding);
+            var body = await reader.ReadToEndAsync();
+            
+            var hideRequest = JsonSerializer.Deserialize<HideMediaRequest>(body, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            if (hideRequest == null || hideRequest.MediaId <= 0)
+            {
+                return new
+                {
+                    success = false,
+                    message = "Invalid mediaId provided"
+                };
+            }
+
+            // Stop video playback if currently playing (to release file handle)
+            _videoPlayer?.Stop();
+            
+            // Small delay to ensure VLC has fully released the file
+            await Task.Delay(500);
+
+            _mediaManager.HideMedia(hideRequest.MediaId);
+            
+            // Show next media immediately after hiding
+            await _coordinator.ShowNextMediaAsync();
+            
+            return new
+            {
+                success = true,
+                message = "Media hidden successfully"
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to hide media: {ex.Message}", ex);
+            return new
+            {
+                success = false,
+                message = $"Failed to hide media: {ex.Message}"
+            };
+        }
+    }
+
     public void Stop()
     {
         _isRunning = false;
@@ -298,4 +353,9 @@ public class ApiServer
         _listener?.Close();
         Logger.WriteLine("ApiServer: Stopped");
     }
+}
+
+public class HideMediaRequest
+{
+    public int MediaId { get; set; }
 }

@@ -17,6 +17,7 @@ public class MediaDbContext : DbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Path).IsRequired();
             entity.Property(e => e.TimesShown).HasDefaultValue(0);
+            entity.Property(e => e.DoNotDisplay).HasDefaultValue(false);
         });
     }
 }

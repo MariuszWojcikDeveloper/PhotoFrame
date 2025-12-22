@@ -63,7 +63,7 @@ public class TapoSmartPlugMonitor : ITapoSmartPlugMonitor
                     }
                     
                     Logger.WriteLine($"TapoSmartPlugMonitor: Creating P105 instance for device at {_deviceIp}");
-                    _plug = new P105(ipAddress, _email, _password);
+                    _plug = new P105(ipAddress, _email, _password);                    
                     Logger.WriteLine($"TapoSmartPlugMonitor: P105 instance created");
                 }
 

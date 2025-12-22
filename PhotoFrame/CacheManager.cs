@@ -58,6 +58,14 @@ public class CacheManager
                     removedCount++;
                     Logger.WriteLine($"CacheManager: Removed local file with TimesShown=0: {localFile}");
                 }
+                else if (media.DoNotDisplay)
+                {
+                    // File is marked as DoNotDisplay - remove from cache
+                    File.Delete(localFile);
+                    _repository.ResetTimesShown(media.Id);
+                    removedCount++;
+                    Logger.WriteLine($"CacheManager: Removed DoNotDisplay file: {localFile}");
+                }
             }
             else
             {
@@ -85,7 +93,7 @@ public class CacheManager
             }
         }
         
-        if (resetCount > 0)
+        if (resetCount > 0 || removedCount > 0)
         {
             _repository.SaveChanges();
         }
@@ -105,6 +113,9 @@ public class CacheManager
     {
         try
         {
+            // First, evict any files marked as DoNotDisplay
+            EvictDoNotDisplayFiles();
+            
             var (currentCacheSize, _) = GetCurrentCacheSize();
             var cacheLimitBytes = (long)(_config.CacheSizeGB * 1024.0 * 1024.0 * 1024.0);
             
@@ -123,6 +134,7 @@ public class CacheManager
             var filesEvicted = 0;
             
             // Get cached media files ordered by TimesShown (highest first)
+            // This excludes DoNotDisplay files
             var cachedMedia = _repository.GetCachedMediaOrderedForEviction();
             
             foreach (var media in cachedMedia)
@@ -161,6 +173,56 @@ public class CacheManager
         catch (Exception ex)
         {
             Logger.LogError($"CacheManager: Error evicting cache: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Evicts cached files that are marked with DoNotDisplay.
+    /// These files will never be shown again, so they should be removed from cache.
+    /// </summary>
+    /// <returns>Number of files evicted</returns>
+    private int EvictDoNotDisplayFiles()
+    {
+        try
+        {
+            var doNotDisplayFiles = _repository.GetDoNotDisplayCachedMedia();
+            var evictedCount = 0;
+            var freedSpace = 0L;
+            
+            foreach (var media in doNotDisplayFiles)
+            {
+                var localPath = GetLocalPath(media);
+                
+                if (File.Exists(localPath))
+                {
+                    var fileInfo = new FileInfo(localPath);
+                    var fileSize = fileInfo.Length;
+                    
+                    // Delete the file
+                    File.Delete(localPath);
+                    
+                    // Reset TimesShown to 0 to mark as not cached
+                    _repository.ResetTimesShown(media.Id);
+                    
+                    evictedCount++;
+                    freedSpace += fileSize;
+                    
+                    Logger.WriteLine($"CacheManager: Evicted DoNotDisplay file: {media.Path} - Freed {fileSize / (1024.0 * 1024.0):F2} MB");
+                }
+            }
+            
+            if (evictedCount > 0)
+            {
+                _repository.SaveChanges();
+                Logger.WriteLine($"CacheManager: Evicted {evictedCount} DoNotDisplay files, Freed {freedSpace / (1024.0 * 1024.0 * 1024.0):F2} GB");
+            }
+            
+            return evictedCount;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"CacheManager: Error evicting DoNotDisplay files: {ex.Message}", ex);
+            return 0;
         }
     }
 

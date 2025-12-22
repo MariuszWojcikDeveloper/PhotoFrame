@@ -130,6 +130,18 @@
             grid-column: 1 / -1;
         }
 
+        .btn-hide {
+            grid-column: 1 / -1;
+            background: #ef4444;
+            color: white;
+        }
+
+        .btn-hide:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
         button {
             padding: 15px 30px;
             font-size: 1em;
@@ -262,6 +274,7 @@
                 <div class="controls">
                     <button id="btn-toggle" class="btn-toggle">Pause</button>
                     <button id="btn-next" class="btn-next">Next</button>
+                    <button id="btn-hide" class="btn-hide">Hide This Media</button>
                     <button id="btn-rescan" class="btn-rescan">Rescan Folders</button>
                 </div>
 
@@ -456,6 +469,59 @@
             }
         }
 
+        async function handleHide() {
+            if (!status || !status.currentMedia) {
+                showError('No media currently displayed to hide');
+                return;
+            }
+
+            if (!confirm(`Are you sure you want to hide this media?\n\n${status.currentMedia.fileName}\n\nThis will prevent it from being displayed in the future.`)) {
+                return;
+            }
+
+            const btnHide = document.getElementById('btn-hide');
+            
+            try {
+                // Disable button and show loading state
+                btnHide.disabled = true;
+                btnHide.textContent = 'Hiding...';
+                
+                const response = await fetch(`${API_BASE}/hide`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        mediaId: status.currentMedia.mediaId
+                    })
+                });
+                
+                if (!response.ok) throw new Error('Failed to hide media');
+                
+                const result = await response.json();
+                console.log(result.message);
+                
+                if (result.success) {
+                    btnHide.textContent = 'Media Hidden!';
+                    // Wait a moment then refresh status and re-enable button
+                    setTimeout(() => {
+                        fetchStatus();
+                        btnHide.textContent = 'Hide This Media';
+                        btnHide.disabled = false;
+                    }, 1000);
+                } else {
+                    showError(result.message || 'Failed to hide media');
+                    btnHide.textContent = 'Hide This Media';
+                    btnHide.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to hide media');
+                btnHide.textContent = 'Hide This Media';
+                btnHide.disabled = false;
+            }
+        }
+
         function showError(message) {
             const errorContainer = document.getElementById('error-container');
             errorContainer.innerHTML = `<div class="card error">${message}</div>`;
@@ -469,6 +535,7 @@
         document.getElementById('btn-next').addEventListener('click', handleNext);
         document.getElementById('btn-toggle').addEventListener('click', handleToggle);
         document.getElementById('btn-rescan').addEventListener('click', handleRescan);
+        document.getElementById('btn-hide').addEventListener('click', handleHide);
 
         // Add class to controls for proper grid layout
         document.querySelector('.controls').classList.add('has-rescan');

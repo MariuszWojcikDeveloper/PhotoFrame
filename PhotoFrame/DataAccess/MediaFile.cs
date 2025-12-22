@@ -11,4 +11,6 @@ public class MediaFile
     public string Path { get; set; } = string.Empty;
     
     public int TimesShown { get; set; } = 0;
+    
+    public bool DoNotDisplay { get; set; } = false;
 }

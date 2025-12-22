@@ -36,9 +36,10 @@ The web UI displays:
   - Total cache size
 
 - **Controls**:
-  - Play/Pause slideshow
-  - Skip to next media
-  - Rescan folders for new content
+- Play/Pause slideshow
+- Skip to next media
+- Hide current media (prevent from future display)
+- Rescan folders for new content
 
 The interface automatically refreshes every 5 seconds to show the latest information.
 
@@ -116,6 +117,26 @@ Rescan network folders to discover new photos and videos.
 
 **Note:** This operation scans the configured `NetworkLocationPhoto` and `NetworkLocationVideos` directories and adds any new media files to the database. It may take some time depending on the number of files.
 
+### POST /api/hide
+Mark the current media to never be displayed again.
+
+**Request Body:**
+```json
+{
+  "mediaId": 123
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Media hidden successfully"
+}
+```
+
+**Note:** This operation marks the specified media file with `DoNotDisplay = true` in the database, preventing it from being shown in future slideshow rotations. The file is immediately removed from the cache. After hiding, the slideshow automatically advances to the next media item.
+
 ## Configuration
 
 The API server port can be configured in `photoframe-config.json`:
@@ -178,6 +199,11 @@ curl -X POST http://192.168.1.100:5000/api/toggle
 
 # Rescan folders
 curl -X POST http://192.168.1.100:5000/api/rescan
+
+# Hide current media (prevent it from being displayed)
+curl -X POST http://192.168.1.100:5000/api/hide \
+  -H "Content-Type: application/json" \
+  -d '{"mediaId": 123}'
 ```
 
 ### Using JavaScript
@@ -198,6 +224,13 @@ await fetch(`${API_BASE}/toggle`, { method: 'POST' });
 
 // Rescan folders
 await fetch(`${API_BASE}/rescan`, { method: 'POST' });
+
+// Hide current media
+await fetch(`${API_BASE}/hide`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ mediaId: 123 })
+});
 ```
 
 ## Security Note

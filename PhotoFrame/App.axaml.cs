@@ -64,6 +64,7 @@ public partial class App : Application
             options.UseSqlite($"Data Source={dbPath}"));
         
         // Register application services
+        services.AddSingleton<VideoPlayer>();
         services.AddSingleton<DatabaseMediaRepository>();
         services.AddSingleton<CacheManager>(sp => 
         {

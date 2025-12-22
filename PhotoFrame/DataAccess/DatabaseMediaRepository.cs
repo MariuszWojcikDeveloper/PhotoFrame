@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 
 namespace PhotoFrame.DataAccess;
 
@@ -16,15 +17,18 @@ public class DatabaseMediaRepository
 
     public void EnsureDatabaseCreated()
     {
-        _dbContext.Database.EnsureCreated();
-        Logger.WriteLine("DatabaseMediaRepository: Database initialized");
+        // Apply any pending migrations
+        _dbContext.Database.Migrate();
+        Logger.WriteLine("DatabaseMediaRepository: Database initialized and migrations applied");
     }
 
     public MediaFile? GetRandomCachedMedia()
     {
         try
         {
-            var cachedMedia = _dbContext.Media.Where(m => m.TimesShown > 0).ToList();
+            var cachedMedia = _dbContext.Media
+                .Where(m => m.TimesShown > 0 && !m.DoNotDisplay)
+                .ToList();
             
             if (cachedMedia.Count == 0)
             {
@@ -50,7 +54,9 @@ public class DatabaseMediaRepository
     {
         try
         {
-            var uncachedMedia = _dbContext.Media.Where(m => m.TimesShown == 0).ToList();
+            var uncachedMedia = _dbContext.Media
+                .Where(m => m.TimesShown == 0 && !m.DoNotDisplay)
+                .ToList();
             
             if (uncachedMedia.Count == 0)
             {
@@ -155,5 +161,33 @@ public class DatabaseMediaRepository
             _dbContext.SaveChanges();
             Logger.WriteLine($"DatabaseMediaRepository: Deleted media from database: {media.Path}");
         }
+    }
+
+    public void MarkAsDoNotDisplay(int mediaId)
+    {
+        var media = _dbContext.Media.Find(mediaId);
+        if (media != null)
+        {
+            media.DoNotDisplay = true;
+            _dbContext.SaveChanges();
+            Logger.WriteLine($"DatabaseMediaRepository: Marked media as DoNotDisplay: {media.Path}");
+        }
+    }
+
+    public MediaFile? GetMediaByPath(string path)
+    {
+        return _dbContext.Media.FirstOrDefault(m => m.Path == path);
+    }
+
+    public bool HasAnyFiles()
+    {
+        return _dbContext.Media.Any();
+    }
+
+    public List<MediaFile> GetDoNotDisplayCachedMedia()
+    {
+        return _dbContext.Media
+            .Where(m => m.DoNotDisplay && m.TimesShown > 0)
+            .ToList();
     }
 }

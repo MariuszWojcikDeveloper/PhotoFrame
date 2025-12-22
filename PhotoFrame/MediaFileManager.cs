@@ -252,6 +252,7 @@ public class MediaFileManager
         {
             CurrentMedia = new CurrentMedia
             {
+                MediaId = _currentMedia.Id,
                 NetworkPath = networkPath,
                 FileName = fileName,
                 FileExtension = extension,
@@ -272,6 +273,30 @@ public class MediaFileManager
     {
         var extension = Path.GetExtension(filePath).ToLowerInvariant();
         return MediaExtensions.VideoExtensions.Contains(extension);
+    }
+
+    public void HideMedia(int mediaId)
+    {
+        try
+        {
+            var media = _repository.FindById(mediaId);
+            if (media == null)
+            {
+                Logger.WriteLine($"MediaFileManager: Cannot hide - media not found with ID: {mediaId}");
+                return;
+            }
+
+            _repository.MarkAsDoNotDisplay(mediaId);
+            Logger.WriteLine($"MediaFileManager: Hidden media (marked as DoNotDisplay): {media.Path}");
+            
+            // Immediately remove the file from cache
+            _cacheManager.CleanupLocalStorage();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"MediaFileManager: Error hiding media: {ex.Message}", ex);
+            throw;
+        }
     }
 
     private bool CheckNetworkDriveAvailability()

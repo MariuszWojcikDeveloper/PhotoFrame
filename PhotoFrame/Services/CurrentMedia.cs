@@ -2,6 +2,7 @@ namespace PhotoFrame;
 
 public class CurrentMedia
 {
+    public int MediaId { get; set; }
     public string NetworkPath { get; set; } = string.Empty;
     public string FileName { get; set; } = string.Empty;
     public string FileExtension { get; set; } = string.Empty;

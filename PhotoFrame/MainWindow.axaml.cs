@@ -16,12 +16,12 @@ namespace PhotoFrame;
 public partial class MainWindow : Window
 {
     private readonly ISlideshowCoordinator _mediaCoordinator;
-    private VideoPlayer? _videoPlayer;
+    private readonly VideoPlayer _videoPlayer;
     private int _mediaDisplayedCount = 0;
     private DispatcherTimer? _cursorHideTimer;
     private DispatcherTimer? _infoPanelHideTimer;
 
-    public MainWindow(ISlideshowCoordinator mediaCoordinator)
+    public MainWindow(ISlideshowCoordinator mediaCoordinator, VideoPlayer videoPlayer)
     {
         try
         {
@@ -31,10 +31,8 @@ public partial class MainWindow : Window
 
             // Initialize dependencies via dependency injection
             _mediaCoordinator = mediaCoordinator ?? throw new ArgumentNullException(nameof(mediaCoordinator));
-            // Initialize video player
-            Logger.WriteLine("MainWindow: Initializing video player...");
-            _videoPlayer = new VideoPlayer();
-            Logger.WriteLine("MainWindow: Video player initialized successfully");
+            _videoPlayer = videoPlayer ?? throw new ArgumentNullException(nameof(videoPlayer));
+            Logger.WriteLine("MainWindow: Dependencies injected successfully");
 
             // Setup cursor auto-hide
             SetupCursorAutoHide();
@@ -45,8 +43,7 @@ public partial class MainWindow : Window
             Closing += (sender, e) =>
             {
                 Logger.WriteLine("MainWindow: Window closing, stopping services...");
-                _videoPlayer?.Stop();
-                _videoPlayer = null;
+                _videoPlayer.Stop();
                 _cursorHideTimer?.Stop();
             };
 
@@ -114,7 +111,7 @@ public partial class MainWindow : Window
     private async Task ShowMediaAsync(CurrentMedia media)
     {
         // Stop any currently playing video before showing new media
-        _videoPlayer?.Stop();
+        _videoPlayer.Stop();
         
         UpdateMediaInfo();
 
@@ -210,7 +207,7 @@ public partial class MainWindow : Window
         Logger.WriteLine($"ShowVideoAsync: Starting video playback: {media.NetworkPath}");
         
         // Play video via VLC process and wait for completion
-        bool completedNormally = await _videoPlayer!.PlayVideoAsync(media.CacheFilePath);
+        bool completedNormally = await _videoPlayer.PlayVideoAsync(media.CacheFilePath);
         Logger.WriteLine($"ShowVideoAsync: Video playback ended (completed normally: {completedNormally})");
         
         // Hide video container after playback
