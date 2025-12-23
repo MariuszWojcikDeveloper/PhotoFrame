@@ -143,6 +143,33 @@ Clear all cached files and reset the database. All media will need to be re-down
 - Start fresh after network media reorganization
 - Troubleshooting cache-related issues
 
+### POST /api/cache/preload
+Pre-load cache to 90% capacity with random media files from the network.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Cache pre-loaded successfully",
+  "filesAdded": 120,
+  "bytesLoaded": 1850000000,
+  "gbLoaded": 1.72
+}
+```
+
+**?? Info:** This operation:
+- Downloads random media files from network until cache is 90% full
+- Stops if network becomes unavailable
+- Skips files already in cache
+- Updates database with `TimesShown` counter
+- May take several minutes depending on network speed
+
+**Use cases:**
+- Prepare cache before taking device offline
+- Ensure smooth playback without network delays
+- Pre-populate cache after clearing it
+- Optimize for offline usage
+
 ### POST /api/hide
 Mark the current media to never be displayed again.
 
@@ -229,6 +256,9 @@ curl -X POST http://192.168.1.100:5000/api/rescan
 # Clear cache (WARNING: Deletes all cached files)
 curl -X POST http://192.168.1.100:5000/api/cache/clear
 
+# Pre-load cache to 90% capacity
+curl -X POST http://192.168.1.100:5000/api/cache/preload
+
 # Hide current media (prevent it from being displayed)
 curl -X POST http://192.168.1.100:5000/api/hide \
   -H "Content-Type: application/json" \
@@ -256,6 +286,9 @@ await fetch(`${API_BASE}/rescan`, { method: 'POST' });
 
 // Clear cache
 await fetch(`${API_BASE}/cache/clear`, { method: 'POST' });
+
+// Pre-load cache
+await fetch(`${API_BASE}/cache/preload`, { method: 'POST' });
 
 // Hide current media
 await fetch(`${API_BASE}/hide`, {

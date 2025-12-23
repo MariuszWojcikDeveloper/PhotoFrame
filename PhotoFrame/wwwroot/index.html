@@ -198,6 +198,24 @@
             opacity: 0.6;
         }
 
+        .btn-preload-cache {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-preload-cache:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .cache-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
         .cache-stats {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -412,7 +430,6 @@
                     <button id="btn-next" class="btn-next">Next</button>
                     <button id="btn-hide" class="btn-hide">Hide This Media</button>
                     <button id="btn-rescan" class="btn-rescan">Rescan Folders</button>
-                    <button id="btn-clear-cache" class="btn-clear-cache">Clear Cache</button>
                 </div>
 
                 <div class="refresh-time">
@@ -424,6 +441,10 @@
                 <h2 style="margin-bottom: 15px;">Cache Statistics</h2>
                 <div id="cache-stats" class="cache-stats">
                     <!-- Cache stats will be inserted here -->
+                </div>
+                <div class="cache-buttons">
+                    <button id="btn-preload-cache" class="btn-preload-cache">⚡ Pre-load Cache</button>
+                    <button id="btn-clear-cache" class="btn-clear-cache">🗑️ Clear Cache</button>
                 </div>
             </div>
 
@@ -716,19 +737,64 @@
                     fetchStatus();
                     
                     setTimeout(() => {
-                        btnClearCache.textContent = 'Clear Cache';
+                        btnClearCache.textContent = '🗑️ Clear Cache';
                         btnClearCache.disabled = false;
                     }, 3000);
                 } else {
                     showError(result.message || 'Failed to clear cache');
-                    btnClearCache.textContent = 'Clear Cache';
+                    btnClearCache.textContent = '🗑️ Clear Cache';
                     btnClearCache.disabled = false;
                 }
             } catch (error) {
                 console.error('Error:', error);
                 showError('Failed to clear cache');
-                btnClearCache.textContent = 'Clear Cache';
+                btnClearCache.textContent = '🗑️ Clear Cache';
                 btnClearCache.disabled = false;
+            }
+        }
+
+        async function handlePreloadCache() {
+            if (!confirm('⚡ Pre-load Cache to 90%?\n\nThis will download random media files from the network until the cache is 90% full.\n\nThis may take several minutes depending on your network speed and cache size.\n\nContinue?')) {
+                return;
+            }
+
+            const btnPreloadCache = document.getElementById('btn-preload-cache');
+            
+            try {
+                // Disable button and show loading state
+                btnPreloadCache.disabled = true;
+                btnPreloadCache.textContent = '⏳ Pre-loading...';
+                
+                const response = await fetch(`${API_BASE}/cache/preload`, { method: 'POST' });
+                if (!response.ok) throw new Error('Failed to pre-load cache');
+                
+                const result = await response.json();
+                console.log(result.message);
+                
+                if (result.success) {
+                    const message = `Cache pre-loaded successfully!\n\nFiles added: ${result.filesAdded}\nData loaded: ${result.gbLoaded} GB`;
+                    btnPreloadCache.textContent = `✓ Loaded: ${result.gbLoaded} GB`;
+                    
+                    // Show success message
+                    alert(message);
+                    
+                    // Refresh status to show updated cache stats
+                    fetchStatus();
+                    
+                    setTimeout(() => {
+                        btnPreloadCache.textContent = '⚡ Pre-load Cache';
+                        btnPreloadCache.disabled = false;
+                    }, 3000);
+                } else {
+                    showError(result.message || 'Failed to pre-load cache');
+                    btnPreloadCache.textContent = '⚡ Pre-load Cache';
+                    btnPreloadCache.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to pre-load cache');
+                btnPreloadCache.textContent = '⚡ Pre-load Cache';
+                btnPreloadCache.disabled = false;
             }
         }
 
@@ -747,6 +813,7 @@
         document.getElementById('btn-rescan').addEventListener('click', handleRescan);
         document.getElementById('btn-hide').addEventListener('click', handleHide);
         document.getElementById('btn-clear-cache').addEventListener('click', handleClearCache);
+        document.getElementById('btn-preload-cache').addEventListener('click', handlePreloadCache);
 
         // Add class to controls for proper grid layout
         document.querySelector('.controls').classList.add('has-rescan');

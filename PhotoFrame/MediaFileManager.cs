@@ -199,7 +199,7 @@ public class MediaFileManager
                 // Try to copy the file to cache
                 bool isFileInCache = _cacheManager.CopyFileToCache(
                     uncachedRandomMedia,
-                    CheckNetworkDriveAvailability,
+                    CheckNetworkAvailability,
                     () => _networkUnavailableUntil = DateTime.Now.AddHours(1)
                 );
 
@@ -299,7 +299,7 @@ public class MediaFileManager
         }
     }
 
-    private bool CheckNetworkDriveAvailability()
+    public bool CheckNetworkAvailability()
     {
         if (string.IsNullOrWhiteSpace(_config.NetworkDriveControlFile))
         {

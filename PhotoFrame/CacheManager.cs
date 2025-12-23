@@ -286,6 +286,155 @@ public class CacheManager
         }
     }
 
+    /// <summary>
+    /// Pre-loads cache to 90% capacity with random media files from the network.
+    /// This ensures smooth playback without network delays.
+    /// </summary>
+    /// <param name="checkNetworkAvailability">Function to check if network drive is available</param>
+    /// <param name="onNetworkUnavailable">Action to call if network becomes unavailable</param>
+    /// <returns>Statistics about the pre-load operation (files added, bytes loaded)</returns>
+    public (int filesAdded, long bytesLoaded, string errorMessage) PreloadCache(
+        Func<bool> checkNetworkAvailability,
+        Action onNetworkUnavailable)
+    {
+        try
+        {
+            Logger.WriteLine("CacheManager: Starting cache pre-load to 90% capacity");
+            
+            // Check if network is available
+            if (!checkNetworkAvailability())
+            {
+                Logger.LogWarning("CacheManager: Network drive unavailable, cannot pre-load cache");
+                return (0, 0, "Network drive unavailable");
+            }
+            
+            var (currentCacheSize, currentFileCount) = GetCurrentCacheSize();
+            var cacheLimitBytes = (long)(_config.CacheSizeGB * 1024.0 * 1024.0 * 1024.0);
+            var targetCacheSize = (long)(cacheLimitBytes * 0.9); // 90% of capacity
+            
+            Logger.WriteLine($"CacheManager: Current cache: {currentCacheSize / (1024.0 * 1024.0 * 1024.0):F2} GB ({currentFileCount} files)");
+            Logger.WriteLine($"CacheManager: Target cache: {targetCacheSize / (1024.0 * 1024.0 * 1024.0):F2} GB (90% of {_config.CacheSizeGB} GB limit)");
+            
+            if (currentCacheSize >= targetCacheSize)
+            {
+                Logger.WriteLine("CacheManager: Cache already at or above target capacity");
+                return (0, 0, "Cache already at target capacity");
+            }
+            
+            int filesAdded = 0;
+            long bytesLoaded = 0;
+            int failedAttempts = 0;
+            const int maxFailedAttempts = 10;
+            
+            // Get uncached media files (TimesShown = 0)
+            var uncachedMedia = _repository.GetAllUncachedMedia();
+            
+            if (uncachedMedia.Count == 0)
+            {
+                Logger.WriteLine("CacheManager: No uncached media available to pre-load");
+                return (0, 0, "No uncached media available");
+            }
+            
+            Logger.WriteLine($"CacheManager: Found {uncachedMedia.Count} uncached media files");
+            
+            // Shuffle for random selection
+            var random = new Random();
+            uncachedMedia = uncachedMedia.OrderBy(x => random.Next()).ToList();
+            
+            foreach (var media in uncachedMedia)
+            {
+                // Check if we've reached target capacity
+                if (currentCacheSize + bytesLoaded >= targetCacheSize)
+                {
+                    Logger.WriteLine("CacheManager: Reached target cache capacity");
+                    break;
+                }
+                
+                // Check if we've had too many failures
+                if (failedAttempts >= maxFailedAttempts)
+                {
+                    Logger.LogWarning($"CacheManager: Stopping pre-load after {maxFailedAttempts} failed attempts");
+                    break;
+                }
+                
+                // Check if network is still available
+                if (!checkNetworkAvailability())
+                {
+                    Logger.LogWarning("CacheManager: Network became unavailable during pre-load");
+                    onNetworkUnavailable();
+                    return (filesAdded, bytesLoaded, "Network became unavailable");
+                }
+                
+                // Check if source file exists
+                if (!File.Exists(media.Path))
+                {
+                    Logger.WriteLine($"CacheManager: Source file not found: {media.Path}");
+                    failedAttempts++;
+                    continue;
+                }
+                
+                try
+                {
+                    var sourceFileInfo = new FileInfo(media.Path);
+                    var fileSize = sourceFileInfo.Length;
+                    
+                    // Check if adding this file would exceed maximum cache limit
+                    if (currentCacheSize + bytesLoaded + fileSize > cacheLimitBytes)
+                    {
+                        Logger.WriteLine($"CacheManager: Skipping file (would exceed cache limit): {media.Path}");
+                        continue;
+                    }
+                    
+                    // Copy to cache
+                    var extension = Path.GetExtension(media.Path);
+                    var destinationPath = Path.Combine(_config.FolderPath, $"{media.Id}{extension}");
+                    
+                    if (File.Exists(destinationPath))
+                    {
+                        Logger.WriteLine($"CacheManager: File already in cache: {destinationPath}");
+                        continue;
+                    }
+                    
+                    File.Copy(media.Path, destinationPath, overwrite: false);
+                    
+                    // Update database
+                    _repository.IncrementTimesShown(media.Id);
+                    
+                    filesAdded++;
+                    bytesLoaded += fileSize;
+                    
+                    Logger.WriteLine($"CacheManager: Pre-loaded [{filesAdded}]: {media.Path} ({fileSize / (1024.0 * 1024.0):F2} MB)");
+                    
+                    // Reset failed attempts counter on success
+                    failedAttempts = 0;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError($"CacheManager: Failed to pre-load {media.Path}: {ex.Message}", ex);
+                    failedAttempts++;
+                }
+            }
+            
+            if (filesAdded > 0)
+            {
+                _repository.SaveChanges();
+            }
+            
+            var finalCacheSize = currentCacheSize + bytesLoaded;
+            var percentageFilled = (finalCacheSize * 100.0) / cacheLimitBytes;
+            
+            Logger.WriteLine($"CacheManager: Pre-load complete - Added {filesAdded} files, Loaded {bytesLoaded / (1024.0 * 1024.0 * 1024.0):F2} GB");
+            Logger.WriteLine($"CacheManager: Final cache: {finalCacheSize / (1024.0 * 1024.0 * 1024.0):F2} GB ({percentageFilled:F1}% of capacity)");
+            
+            return (filesAdded, bytesLoaded, string.Empty);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"CacheManager: Error pre-loading cache: {ex.Message}", ex);
+            return (0, 0, $"Error: {ex.Message}");
+        }
+    }
+
     // Private helper methods
     
     /// <summary>

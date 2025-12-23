@@ -190,4 +190,11 @@ public class DatabaseMediaRepository
             .Where(m => m.DoNotDisplay && m.TimesShown > 0)
             .ToList();
     }
+
+    public List<MediaFile> GetAllUncachedMedia()
+    {
+        return _dbContext.Media
+            .Where(m => m.TimesShown == 0 && !m.DoNotDisplay)
+            .ToList();
+    }
 }

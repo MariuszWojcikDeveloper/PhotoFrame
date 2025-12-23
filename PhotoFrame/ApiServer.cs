@@ -130,6 +130,7 @@ public class ApiServer
                 "/api/toggle" => HandleToggle(),
                 "/api/cache/stats" => GetCacheStats(),
                 "/api/cache/clear" => HandleClearCache(),
+                "/api/cache/preload" => HandlePreloadCache(),
                 "/api/rescan" => HandleRescan(),
                 "/api/hide" => await HandleHideAsync(request),
                 "/api/audio/volume" => request.HttpMethod == "GET" ? await GetVolumeAsync() : await SetVolumeAsync(request),
@@ -332,6 +333,51 @@ public class ApiServer
             {
                 success = false,
                 message = $"Failed to clear cache: {ex.Message}"
+            };
+        }
+    }
+
+    private object HandlePreloadCache()
+    {
+        try
+        {
+            var (filesAdded, bytesLoaded, errorMessage) = _cacheManager.PreloadCache(
+                _mediaManager.CheckNetworkAvailability,
+                () => { } // Network unavailable callback (handled in PreloadCache)
+            );
+            
+            if (!string.IsNullOrEmpty(errorMessage))
+            {
+                Logger.LogWarning($"ApiServer: Cache pre-load completed with warning: {errorMessage}");
+                return new
+                {
+                    success = filesAdded > 0,
+                    message = errorMessage,
+                    filesAdded,
+                    bytesLoaded,
+                    gbLoaded = Math.Round(bytesLoaded / (1024.0 * 1024.0 * 1024.0), 2)
+                };
+            }
+            
+            var gbLoaded = bytesLoaded / (1024.0 * 1024.0 * 1024.0);
+            Logger.WriteLine($"ApiServer: Cache pre-loaded - {filesAdded} files, {gbLoaded:F2} GB");
+            
+            return new
+            {
+                success = true,
+                message = "Cache pre-loaded successfully",
+                filesAdded,
+                bytesLoaded,
+                gbLoaded = Math.Round(gbLoaded, 2)
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"ApiServer: Failed to pre-load cache: {ex.Message}", ex);
+            return new
+            {
+                success = false,
+                message = $"Failed to pre-load cache: {ex.Message}"
             };
         }
     }
