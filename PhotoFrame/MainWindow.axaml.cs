@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia; // For PixelSize, Vector, Matrix, Rect
 using Avalonia.Threading;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
@@ -140,27 +141,61 @@ public partial class MainWindow : Window
     }
 
     private void ShowImage(string imagePath)
-    {        
-        using var stream = File.OpenRead(imagePath);
-        var bitmap = new Bitmap(stream);
-        PhotoImage.Source = bitmap;
-        
-        // Read EXIF orientation and apply rotation
+    {
+        // Read EXIF orientation first
         var rotation = GetExifRotation(imagePath);
-        if (rotation != 0)
+
+        // Load bitmap and rotate into a new bitmap when needed so layout uses correct dimensions
+        Bitmap displayBitmap;
+        using (var stream = File.OpenRead(imagePath))
         {
-            PhotoImage.RenderTransform = new RotateTransform(rotation);
-            Logger.WriteLine($"ShowImage: Applied {rotation}° rotation based on EXIF orientation");
+            var original = new Bitmap(stream);
+            if (rotation == 90 || rotation == 180 || rotation == 270)
+            {
+                displayBitmap = RotateBitmap(original, rotation);
+                Logger.WriteLine($"ShowImage: Rendered rotated bitmap {rotation}° for {Path.GetFileName(imagePath)}");
+            }
+            else
+            {
+                displayBitmap = original;
+            }
         }
-        else
-        {
-            PhotoImage.RenderTransform = null;
-        }
-        
+
+        // Apply to Image control without any render transform; let layout handle dimensions
+        PhotoImage.Source = displayBitmap;
+        PhotoImage.Stretch = Stretch.Uniform;
+        PhotoImage.RenderTransform = null;
+
         PhotoImage.IsVisible = true;
         VideoContainer.IsVisible = false;
-        
+
         Logger.WriteLine($"ShowImage: Displaying image: {Path.GetFileName(imagePath)}");
+    }
+
+    private Bitmap RotateBitmap(Bitmap source, double angleDegrees)
+    {
+        // For 90/270 swap width/height
+        var srcSize = source.PixelSize;
+        bool swap = angleDegrees == 90 || angleDegrees == 270;
+        var newSize = swap ? new PixelSize(srcSize.Height, srcSize.Width) : new PixelSize(srcSize.Width, srcSize.Height);
+
+        var target = new RenderTargetBitmap(newSize, new Vector(96, 96));
+
+        using (var ctx = target.CreateDrawingContext())
+        {
+            var radians = angleDegrees * Math.PI / 180.0;
+            var m = Matrix.Identity;
+            m *= Matrix.CreateTranslation(-srcSize.Width / 2.0, -srcSize.Height / 2.0);
+            m *= Matrix.CreateRotation(radians);
+            m *= Matrix.CreateTranslation(newSize.Width / 2.0, newSize.Height / 2.0);
+
+            using (ctx.PushTransform(m))
+            {
+                ctx.DrawImage(source, new Rect(0, 0, srcSize.Width, srcSize.Height));
+            }
+        }
+
+        return target;
     }
 
     private double GetExifRotation(string imagePath)
