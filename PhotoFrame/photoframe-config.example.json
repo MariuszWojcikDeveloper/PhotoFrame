@@ -8,6 +8,7 @@
     "NetworkRefreshPercentage": 10,
     "SlideshowInterval": 20,
     "ApiServerPort": 5001,
+    "VideoPlayer": "VLC",
     "EnableStartupFolderScan": false,
     "EnableLogging": true,
     "LogFilePath": "photoframe.log",

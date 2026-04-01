@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 using System.IO;
@@ -5,6 +6,24 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace PhotoFrame;
+
+// Add AllowedValuesAttribute for .NET 9
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter, AllowMultiple = false)]
+public class AllowedValuesAttribute : ValidationAttribute
+{
+    private readonly string[] _allowedValues;
+
+    public AllowedValuesAttribute(params string[] allowedValues)
+    {
+        _allowedValues = allowedValues;
+    }
+
+    public override bool IsValid(object? value)
+    {
+        if (value == null) return true;
+        return _allowedValues.Contains(value.ToString());
+    }
+}
 
 public class PhotoFrameConfig
 {
@@ -31,6 +50,9 @@ public class PhotoFrameConfig
     
     [Range(1, 65535, ErrorMessage = "ApiServerPort must be between 1 and 65535")]
     public int ApiServerPort { get; set; } = 5000;
+    
+    [AllowedValues("VLC", "MPV", ErrorMessage = "VideoPlayer must be either 'VLC' or 'MPV'")]
+    public string VideoPlayer { get; set; } = "VLC";
     
     public bool EnableStartupFolderScan { get; set; } = false;
     

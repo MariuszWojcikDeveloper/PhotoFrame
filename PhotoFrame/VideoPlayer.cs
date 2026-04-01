@@ -3,36 +3,47 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Options;
 
 namespace PhotoFrame;
 
 public class VideoPlayer
 {
-    private Process? _vlcProcess;
+    private Process? _videoProcess;
+    private readonly PhotoFrameConfig _config;
+
+    public VideoPlayer(IOptions<PhotoFrameConfig> config)
+    {
+        _config = config.Value;
+    }
 
     public async Task<bool> PlayVideoAsync(string videoPath)
     {
         try
         {
-            Logger.WriteLine($"VideoPlayer: Playing video via VLC process: {System.IO.Path.GetFileName(videoPath)}");
+            Logger.WriteLine($"VideoPlayer: Playing video via {_config.VideoPlayer}: {Path.GetFileName(videoPath)}");
             
             ProcessStartInfo startInfo;
             
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                // Launch VLC directly in fullscreen mode on Linux
-                startInfo = new ProcessStartInfo
+                if (_config.VideoPlayer.Equals("MPV", StringComparison.OrdinalIgnoreCase))
                 {
-                    FileName = "vlc",
-                    Arguments = $"--fullscreen --play-and-exit --no-video-title-show --avcodec-hw=any \"{videoPath}\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                Logger.WriteLine($"VideoPlayer: Launching VLC on Linux: {startInfo.FileName} {startInfo.Arguments}");
+                    startInfo = CreateMpvStartInfo(videoPath);
+                }
+                else
+                {
+                    startInfo = CreateVlcStartInfo(videoPath, isLinux: true);
+                }
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                // Find VLC on Windows
+                // Windows only supports VLC
+                if (_config.VideoPlayer.Equals("MPV", StringComparison.OrdinalIgnoreCase))
+                {
+                    Logger.LogWarning("VideoPlayer: MPV is not commonly available on Windows, using VLC instead");
+                }
+                
                 string vlcPath = FindVlcOnWindows();
                 
                 if (string.IsNullOrEmpty(vlcPath))
@@ -41,37 +52,30 @@ public class VideoPlayer
                     return false;
                 }
                 
-                startInfo = new ProcessStartInfo
-                {
-                    FileName = vlcPath,
-                    Arguments = $"--fullscreen --play-and-exit --no-video-title-show \"{videoPath}\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = false
-                };
-                Logger.WriteLine($"VideoPlayer: Launching VLC on Windows: {startInfo.FileName}");
+                startInfo = CreateVlcStartInfo(videoPath, isLinux: false, vlcPath);
             }
             else
             {
-                Logger.LogError("VideoPlayer: Unsupported platform for VLC playback");
+                Logger.LogError("VideoPlayer: Unsupported platform for video playback");
                 return false;
             }
 
-            _vlcProcess = Process.Start(startInfo);
+            _videoProcess = Process.Start(startInfo);
             
-            if (_vlcProcess == null)
+            if (_videoProcess == null)
             {
-                Logger.LogError("VideoPlayer: Failed to start VLC process");
+                Logger.LogError($"VideoPlayer: Failed to start {_config.VideoPlayer} process");
                 return false;
             }
 
-            // Wait for VLC to finish
-            await _vlcProcess.WaitForExitAsync();
+            // Wait for video player to finish
+            await _videoProcess.WaitForExitAsync();
             
-            int exitCode = _vlcProcess.ExitCode;
-            Logger.WriteLine($"VideoPlayer: VLC process exited with code: {exitCode}");
+            int exitCode = _videoProcess.ExitCode;
+            Logger.WriteLine($"VideoPlayer: {_config.VideoPlayer} process exited with code: {exitCode}");
             
-            _vlcProcess.Dispose();
-            _vlcProcess = null;
+            _videoProcess.Dispose();
+            _videoProcess = null;
             
             // Exit code 0 means normal completion
             return exitCode == 0;
@@ -81,6 +85,38 @@ public class VideoPlayer
             Logger.LogError($"VideoPlayer: Error playing video: {ex.Message}", ex);
             return false;
         }
+    }
+
+    private ProcessStartInfo CreateVlcStartInfo(string videoPath, bool isLinux, string? vlcPath = null)
+    {
+        var executable = isLinux ? "vlc" : vlcPath!;
+        var arguments = $"--fullscreen --play-and-exit --no-video-title-show --avcodec-hw=any \"{videoPath}\"";
+        
+        Logger.WriteLine($"VideoPlayer: Launching VLC with arguments: {arguments}");
+        
+        return new ProcessStartInfo
+        {
+            FileName = executable,
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = isLinux
+        };
+    }
+
+    private ProcessStartInfo CreateMpvStartInfo(string videoPath)
+    {
+        // MPV with fullscreen and auto-exit
+        var arguments = $"--fullscreen --keep-open=no \"{videoPath}\"";
+        
+        Logger.WriteLine($"VideoPlayer: Launching MPV with arguments: {arguments}");
+        
+        return new ProcessStartInfo
+        {
+            FileName = "mpv",
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
     }
 
     private string FindVlcOnWindows()
@@ -109,13 +145,13 @@ public class VideoPlayer
 
     public void Stop()
     {
-        // Kill VLC process if still running
-        if (_vlcProcess != null && !_vlcProcess.HasExited)
+        // Kill video player process if still running
+        if (_videoProcess != null && !_videoProcess.HasExited)
         {
-            Logger.WriteLine("VideoPlayer: Killing VLC process");
-            _vlcProcess.Kill();
-            _vlcProcess.Dispose();
-            _vlcProcess = null;
+            Logger.WriteLine($"VideoPlayer: Killing {_config.VideoPlayer} process");
+            _videoProcess.Kill();
+            _videoProcess.Dispose();
+            _videoProcess = null;
         }
     }
 }
